@@ -33,7 +33,7 @@
     <string name="storage_app">Space used on this phone. The app itself takes %s more.</string>
     <string name="privacy">Your data</string>
     <string name="privacy_hint">What stays on the phone</string>
-    <string name="privacy_body">Your history is encrypted on this phone and is never sent anywhere.\n\nIf you share your live position with a friend, your newest position goes through the relay you chose, encrypted so that only that friend can read it. It ends when you said, or when you stop it.\n\nThere is no backup. The history is lost if you uninstall the app or remove the phone\'s screen lock. Changing your PIN is fine.\n\nMap images come from OpenFreeMap over the internet, so its server can see which areas you look at. Places are looked up on the phone.</string>
+    <string name="privacy_body">Your history is encrypted on this phone and is never sent anywhere.\n\nIf you share your live position with a friend, your newest position goes through the relay you chose, encrypted so that only that friend can read it. It ends when you said, or when you stop it.\n\nOnce you have added friends, the phone asks their relays for new positions every 15 seconds while the map is open, also when nobody shares. Those relays can see its IP address.\n\nThere is no backup. The history is lost if you uninstall the app or remove the phone\'s screen lock. Changing your PIN is fine.\n\nMap images come over the internet from OpenFreeMap, or the map server you chose, so its server can see which areas you look at. Places are looked up on the phone.</string>
     <string name="license">License</string>
     <string name="license_hint">MIT, recorder EPL 1.0</string>
     <string name="license_body">Locationr is open source, under the MIT License.\n\nThe recorder is a changed version of the one in OwnTracks. That part is under the Eclipse Public License 1.0. The contributors to OwnTracks give no warranty and accept no liability, and any terms that differ from that license are offered by Locationr alone.\n\nThe source code of the whole app, including the recorder, is public.</string>
@@ -206,7 +206,7 @@
     </plurals>
 
     <string name="location_title">How Locationr uses your location</string>
-    <string name="location_use">Locationr collects location data to record your travel history, draw your routes, list the places you visit and work out how much of a city or country you have covered, even when the app is closed or not in use.</string>
+    <string name="location_use">Locationr collects location data to record your travel history, draw your routes, list the places you visit, work out how much of a city or country you have covered, and share your live position with friends you pick, even when the app is closed or not in use.</string>
     <string name="location_stays">The recorded history is encrypted and stays on this phone. You can pause recording at any time.</string>
     <string name="location_always">To let recording start by itself after a restart, choose \"Allow all the time\" on the next page.</string>
     <string name="go_on">Continue</string>
