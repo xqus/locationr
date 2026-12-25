@@ -115,6 +115,36 @@ class Vault(private val context: Context) {
     return points to lastId
   }
 
+  /**
+   * Up to [limit] encoded positions stored after row [afterId], with their rows.
+   *
+   * @throws IllegalStateException if the vault is locked, so that this is not taken for the end
+   */
+  @Synchronized
+  fun pointsForMove(afterId: Long, limit: Int): List<Pair<Long, ByteArray>> = rowsAfter("points", afterId, limit)
+
+  /** The same for scanned posts. */
+  @Synchronized
+  fun postsForMove(afterId: Long, limit: Int): List<Pair<Long, ByteArray>> = rowsAfter("posts", afterId, limit)
+
+  private fun rowsAfter(table: String, afterId: Long, limit: Int): List<Pair<Long, ByteArray>> {
+    val master = checkNotNull(masterKey) { "The vault is locked" }
+    return db.readableDatabase
+        .rawQuery(
+            "SELECT id, segment, data FROM $table WHERE id > ? ORDER BY id LIMIT ?",
+            arrayOf("$afterId", "$limit"),
+        )
+        .use { cursor ->
+          buildList {
+            while (cursor.moveToNext()) {
+              val segment = cursor.getString(1)
+              val key = openSegments.getOrPut(segment) { segmentKey(segment, master) }
+              add(cursor.getLong(0) to Envelope.open(key, cursor.getBlob(2), segment))
+            }
+          }
+        }
+  }
+
   @Synchronized
   fun addPost(post: Post) {
     val segment = checkNotNull(segmentForWriting()) { "The vault was never unlocked" }

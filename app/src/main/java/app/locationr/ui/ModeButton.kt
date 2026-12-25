@@ -1,6 +1,5 @@
 package app.locationr.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -32,9 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,7 +43,7 @@ private enum class Mode(val icon: Int, val title: Int, val hint: Int, val monito
   Paused(R.drawable.ic_mode_paused, R.string.mode_paused, R.string.mode_paused_hint, null),
 }
 
-/** A small button that names the recording mode. A tap offers the others. */
+/** A small button whose icon is the recording mode. A tap offers the others. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModeButton(access: LocationAccess) {
@@ -58,30 +53,8 @@ fun ModeButton(access: LocationAccess) {
   val current = Mode.entries.first { it.monitoring == monitoring.takeIf { recording } }
   var isOpen by remember { mutableStateOf(false) }
 
-  val description = stringResource(R.string.mode_button, stringResource(current.title))
-  Surface(
-      { isOpen = true },
-      Modifier.clearAndSetSemantics {
-        contentDescription = description
-        role = Role.Button
-        onClick {
-          isOpen = true
-          true
-        }
-      },
-      shape = CircleShape,
-      color = Kit.surfaceRaised,
-      border = BorderStroke(1.dp, Kit.line),
-      shadowElevation = 4.dp,
-  ) {
-    Row(
-        Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 16.dp),
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterVertically,
-    ) {
-      Icon(painterResource(current.icon), null, Modifier.size(24.dp), Kit.ink)
-      Text(stringResource(current.title), style = Kit.label)
-    }
+  RoundButton(current.icon, stringResource(R.string.mode_button, stringResource(current.title))) {
+    isOpen = true
   }
   if (!isOpen) return
 

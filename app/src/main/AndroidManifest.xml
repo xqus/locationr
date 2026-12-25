@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
+    <!-- The same app under its new ID, which the history is moved to. -->
+    <queries>
+        <package android:name="com.xqus.locationr" />
+    </queries>
+
     <application
         android:name=".LocationrApp"
         android:allowBackup="false"

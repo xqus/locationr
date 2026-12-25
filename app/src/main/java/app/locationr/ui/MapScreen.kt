@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,20 +37,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.locationr.R
 import app.locationr.geo.Grid
 import app.locationr.live.LivePosition
+import app.locationr.move.MoveOut
 import app.locationr.track.Hotspot
 import app.locationr.track.Hotspots
 import app.locationr.track.Summary
@@ -93,6 +100,12 @@ fun MapScreen(
   var showFriends by remember { mutableStateOf(false) }
   /** The friend to center on, and how many times one was picked. */
   var focus by remember { mutableStateOf<Pair<LivePosition, Int>?>(null) }
+  var showMove by remember { mutableStateOf(false) }
+  var canMove by remember { mutableStateOf(false) }
+  LifecycleResumeEffect(Unit) {
+    canMove = MoveOut.isNewAppInstalled(context)
+    onPauseOrDispose {}
+  }
   var confirmDelete by remember { mutableStateOf(false) }
 
   FetchWhileVisible(friends)
@@ -148,19 +161,29 @@ fun MapScreen(
         Arrangement.SpaceBetween,
     ) {
       Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-          Box(Modifier.weight(1f)) {
-            Segmented(Period.entries.map { it to stringResource(it.label) }, period) { period = it }
+        Box(Modifier.fillMaxWidth()) {
+          Box(Modifier.align(Alignment.CenterStart)) { ModeButton(access) }
+          Box(Modifier.align(Alignment.Center)) { PeriodButton(period) { period = it } }
+          Box(Modifier.align(Alignment.CenterEnd)) {
+            HotspotsSwitch(showsHotspots) { showsHotspots = it }
           }
-          HotspotsSwitch(showsHotspots) { showsHotspots = it }
         }
         if (mapFailed) FloatingCard { Text(stringResource(R.string.map_failed), style = Kit.body) }
+        if (canMove) {
+          FloatingCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(stringResource(R.string.move_hint), Modifier.weight(1f), style = Kit.body)
+              TextButton({ showMove = true }) {
+                Text(stringResource(R.string.move_open), style = Kit.label, color = Kit.trail)
+              }
+            }
+          }
+        }
         if (access.needsAttention) FloatingCard { RecordingNotice(access) }
       }
       Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.End) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
-          Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
-            ModeButton(access)
+          Box(Modifier.weight(1f)) {
             FloatingCard { if (showsHotspots) TimeSpent(hotspots) else Distances(summary) }
           }
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,6 +202,7 @@ fun MapScreen(
     }
   }
 
+  if (showMove) MoveSheet { showMove = false }
   if (showAbout) {
     About(
         onClose = { showAbout = false },
@@ -254,6 +278,59 @@ private fun FloatingCard(content: @Composable ColumnScope.() -> Unit) =
       Column(Modifier.padding(12.dp, 8.dp), Arrangement.spacedBy(4.dp), content = content)
     }
 
+/** Shows the period of the map. A tap opens a dialog with the others. */
+@Composable
+private fun PeriodButton(selected: Period, onSelect: (Period) -> Unit) {
+  var isOpen by remember { mutableStateOf(false) }
+  val description = stringResource(R.string.period_button, stringResource(selected.label))
+  Surface(
+      { isOpen = true },
+      Modifier.semantics { contentDescription = description },
+      shape = CircleShape,
+      color = Kit.surfaceRaised,
+      border = BorderStroke(1.dp, Kit.line),
+      shadowElevation = 4.dp,
+  ) {
+    Row(
+        Modifier.height(48.dp).padding(start = 18.dp, end = 12.dp).clearAndSetSemantics {},
+        Arrangement.spacedBy(6.dp),
+        Alignment.CenterVertically,
+    ) {
+      Text(stringResource(selected.label), style = Kit.label, maxLines = 1)
+      Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp).rotate(90f), Kit.inkMuted)
+    }
+  }
+  if (!isOpen) return
+
+  AlertDialog(
+      onDismissRequest = { isOpen = false },
+      containerColor = Kit.surfaceRaised,
+      title = { Text(stringResource(R.string.period_title), style = Kit.title) },
+      text = {
+        Column(Modifier.selectableGroup()) {
+          for (period in Period.entries) {
+            val isSelected = period == selected
+            Row(
+                Modifier.fillMaxWidth()
+                    .selectable(isSelected, role = Role.RadioButton) {
+                      isOpen = false
+                      onSelect(period)
+                    }
+                    .heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(stringResource(period.label), Modifier.weight(1f), style = Kit.rowTitle)
+              if (isSelected) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp), Kit.trail)
+            }
+          }
+        }
+      },
+      confirmButton = {
+        TextButton({ isOpen = false }) { Text(stringResource(R.string.cancel), style = Kit.label) }
+      },
+  )
+}
+
 /** Off shows the routes, on shows where the time was spent. */
 @Composable
 private fun HotspotsSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
@@ -266,7 +343,7 @@ private fun HotspotsSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
       shadowElevation = 4.dp,
   ) {
     Row(
-        Modifier.height(56.dp).padding(horizontal = 12.dp),
+        Modifier.height(48.dp).padding(horizontal = 12.dp),
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {

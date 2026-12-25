@@ -81,6 +81,14 @@ fun About(onClose: () -> Unit, onDelete: () -> Unit) {
       AboutPage.Privacy ->
           SubPage(stringResource(R.string.privacy), back) {
             Text(stringResource(R.string.privacy_body), style = Kit.body)
+            Column {
+              HorizontalDivider(color = Kit.line)
+              WebRow(
+                  stringResource(R.string.privacy_policy),
+                  "github.com/xqus/locationr",
+                  "https://github.com/xqus/locationr/blob/main/PRIVACY.md",
+              )
+            }
           }
       AboutPage.License -> LicensePage(pages::add, back)
       AboutPage.Libraries -> LibrariesPage(pages::add, back)

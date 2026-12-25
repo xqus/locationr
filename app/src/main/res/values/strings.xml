@@ -32,6 +32,7 @@
     <string name="storage">Your history</string>
     <string name="storage_app">Space used on this phone. The app itself takes %s more.</string>
     <string name="privacy">Your data</string>
+    <string name="privacy_policy">Privacy policy</string>
     <string name="privacy_hint">What stays on the phone</string>
     <string name="privacy_body">Your history is encrypted on this phone and is never sent anywhere.\n\nIf you share your live position with a friend, your newest position goes through the relay you chose, encrypted so that only that friend can read it. It ends when you said, or when you stop it.\n\nOnce you have added friends, the phone asks their relays for new positions every 15 seconds while the map is open, also when nobody shares. Those relays can see its IP address.\n\nThere is no backup. The history is lost if you uninstall the app or remove the phone\'s screen lock. Changing your PIN is fine.\n\nMap images come over the internet from OpenFreeMap, or the map server you chose, so its server can see which areas you look at. Places are looked up on the phone.</string>
     <string name="license">License</string>
@@ -78,6 +79,8 @@
     <string name="location_intro">Locationr records where you go, also while it is closed. Allow location to begin.</string>
     <string name="always_hint">To start by itself after a restart, choose \"Allow all the time\".</string>
 
+    <string name="period_button">Period: %s. Change</string>
+    <string name="period_title">Show on the map</string>
     <string name="mode_button">Recording mode: %s. Change</string>
     <string name="mode_title">Recording mode</string>
     <string name="mode_everyday_hint">Records in the background, about once a minute while you move.</string>
@@ -262,4 +265,19 @@
     <string name="nearest_none">There are no known peaks within 50 km.</string>
     <string name="your_summits">Your summits</string>
     <string name="peak_away">%1$s away. %2$s</string>
+
+    <string name="move_hint">Locationr has a new app. Move your history to it.</string>
+    <string name="move_open">Move</string>
+    <string name="move_title">Move to the new app</string>
+    <string name="move_body">This sends your history, scanned posts and settings straight to the new Locationr on this phone. Nothing leaves the phone, and nothing is deleted here.\n\nRecording and live sharing stop in this app. Friends don\'t move, so scan each other\'s codes again in the new app.</string>
+    <string name="move_start">Move my history</string>
+    <string name="moving">Moving</string>
+    <string name="move_not_ready">Open the new app and unlock it once. Then come back and try again.</string>
+    <string name="move_failed">Not everything was moved. Nothing is lost here. Keep both apps installed and try again.</string>
+    <string name="move_done_before">The new app already has everything</string>
+    <plurals name="move_done">
+        <item quantity="one">%d position moved</item>
+        <item quantity="other">%d positions moved</item>
+    </plurals>
+    <string name="move_done_next">Open the new app and check that your history is there. Then you can uninstall this one.</string>
 </resources>
