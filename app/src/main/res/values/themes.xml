@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#F3EEE2</color>
+    <color name="trail">#1E5A41</color>
+    <style name="Theme.Locationr" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorAccent">@color/trail</item>
+    </style>
+</resources>

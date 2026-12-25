@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recorder_channel">Recording</string>
+    <string name="recorder_title">Recording where you go</string>
+    <string name="recorder_text">Stored encrypted on this phone</string>
+</resources>

@@ -1,0 +1,53 @@
+# Locationr
+
+A private location history for Android 11 and later. The recorder is based on OwnTracks.
+
+## Build
+
+Needs JDK 17 or later and the Android SDK (platform 37), with `ANDROID_HOME` set.
+
+    ./gradlew test                  # unit tests
+    ./gradlew :app:assembleRelease  # app/build/outputs/apk/release
+
+Set `LOCATIONR_SIGNING` to the path of `signing.properties` to sign the release. The key is not part
+of the source. Every update must be signed with the same key, and `versionCode` must go up.
+
+## Modules
+
+- `recorder`: the OwnTracks foreground service, location client and filters, changed for Locationr.
+  Eclipse Public License 1.0, unlike the rest.
+- `app`: lock, encrypted storage, map and screens. `geo` holds the place data, `track` works out
+  stays, coverage, summits and hotspots from the stored positions, `scan` reads QR codes with ZXing,
+  and `share` draws the share cards.
+
+A debug build has `DemoReceiver`, which fills the vault with made-up trips. It is not in the release.
+
+## Place data
+
+`app/src/main/assets/geo` is made by `tools/build_geo.py`, which lists its sources: Natural Earth
+(public domain), GeoNames (CC BY 4.0) and Kartverket's borders (CC BY 4.0). All places are looked up
+on the phone. Mountains cover Norway only.
+
+## How the history is protected
+
+1. An RSA key pair lives in the Android Keystore. Its private half works only for 20 seconds after a
+   fingerprint, face or the phone's PIN.
+2. The recorder seals each position with an AES-256-GCM segment key, and stores that key encrypted
+   to the public half. So it can write while the app is locked, but a restarted app can't read
+   without an unlock.
+3. After an unlock, segment keys are re-sealed with a master key that is held in memory until the
+   app locks: at once when the screen turns off, or 30 seconds after leaving the app.
+
+Android destroys the key if the phone's screen lock is removed. There is no backup yet.
+
+## Map
+
+MapLibre Native (OpenGL build) with the OpenFreeMap "positron" style. Map images are not cached on
+disk. `INTERNET` is used for nothing else, and `CAMERA`
+only while the Scan screen is open.
+
+## License
+
+MIT, see `LICENSE`, except for `recorder/`, which is under the Eclipse Public License 1.0 because it
+is made from OwnTracks. `THIRD_PARTY.md` lists the libraries, fonts and data, and what their
+licenses ask for. The About screen shows the same.
