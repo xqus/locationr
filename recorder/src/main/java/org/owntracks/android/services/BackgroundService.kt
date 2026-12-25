@@ -2,7 +2,7 @@ package org.owntracks.android.services
 
 // Derived from OwnTracks' BackgroundService. Modified for Locationr, 2026: messaging, contacts,
 // geofences and geocoding are removed, the foreground service type is "location", and accepted
-// fixes go to Recorder.sink.
+// fixes go to Recorder.sink. The app can change the notification.
 
 import android.Manifest
 import android.app.AlarmManager
@@ -56,6 +56,11 @@ class BackgroundService : LifecycleService() {
     lifecycleScope.launch {
       // The first value is the mode that onStartCommand already uses.
       Recorder.mode.drop(1).collect { setupLocationRequest() }
+    }
+    lifecycleScope.launch {
+      Recorder.notice.drop(1).collect {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID_ONGOING, notification())
+      }
     }
   }
 
@@ -165,10 +170,12 @@ class BackgroundService : LifecycleService() {
         packageManager.getLaunchIntentForPackage(packageName)?.let {
           PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
         }
+    val notice = Recorder.notice.value
     return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ONGOING)
         .setSmallIcon(R.drawable.ic_recording)
-        .setContentTitle(getString(R.string.recorder_title))
-        .setContentText(getString(R.string.recorder_text))
+        .setContentTitle(notice?.title ?: getString(R.string.recorder_title))
+        .setContentText(notice?.text ?: getString(R.string.recorder_text))
+        .apply { if (notice != null) addAction(0, notice.action, notice.onAction) }
         .setContentIntent(open)
         .setOngoing(true)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)

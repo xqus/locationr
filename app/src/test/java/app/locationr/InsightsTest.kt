@@ -3,6 +3,8 @@ package app.locationr
 import app.locationr.geo.Geo
 import app.locationr.geo.Grid
 import app.locationr.share.ShareCard
+import app.locationr.track.HOUR
+import app.locationr.track.Hotspots
 import app.locationr.track.Insights
 import app.locationr.track.Tracks
 import app.locationr.vault.TrackPoint
@@ -81,10 +83,19 @@ class InsightsTest {
 
   @Test
   fun pausedRecorderIsNotAStay() {
-    val result =
-        insights(point(at(21, 9), 60.39, 5.32), point(at(21, 12), 60.39, 5.32, new = true))
-    assertTrue(result.stays.isEmpty())
-    assertTrue(result.hotspots.isEmpty())
+    val points =
+        listOf(point(at(21, 9), 60.39, 5.32), point(at(21, 12), 60.39, 5.32, new = true))
+    assertTrue(Insights.of(points, geo, null, zone).stays.isEmpty())
+    assertTrue(Hotspots.of(points, geo, null).squares.isEmpty())
+  }
+
+  @Test
+  fun hotspotsOfADayCountTheQuietNightBefore() {
+    val points = listOf(point(at(21, 22), 60.39, 5.32), point(at(22, 8), 60.39, 5.32))
+    assertEquals(11 * HOUR, Hotspots.of(points, geo, at(22, 9)).squares.single().millis)
+    val today = Hotspots.of(points, geo, at(22, 9), from = at(22, 0))
+    assertEquals(9 * HOUR, today.squares.single().millis)
+    assertEquals(9 * HOUR, today.areas.single().second)
   }
 
   @Test

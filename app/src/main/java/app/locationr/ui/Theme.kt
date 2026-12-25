@@ -38,7 +38,10 @@ object Kit {
   /** How much of a place is covered, from never visited to a lot. */
   val cover =
       listOf(Color(0xFFE1D9C6), Color(0xFFBFD6BB), Color(0xFF86B892), Color(0xFF45906A), Color(0xFF1E5A41))
+  val lake = Color(0xFF2C6E8A)
   val lakeSoft = Color(0xFFCFE1E4)
+  /** The sky of the hero graphic. */
+  val sky = Color(0xFFCFE1E4)
   val danger = Color(0xFFB42318)
   val dangerSoft = Color(0xFFF9DAD5)
   val contour = Color(0xFFC9BFA6)

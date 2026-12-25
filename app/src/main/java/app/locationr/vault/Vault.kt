@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import app.locationr.live.Identity
+import app.locationr.live.Protocol
 import java.util.UUID
 import javax.crypto.SecretKey
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +39,10 @@ class Vault(private val context: Context) {
 
   val isReady: Boolean
     get() = ownerKey.publicKey != null
+
+  /** The bytes on the phone, with what SQLite keeps beside its file. */
+  val sizeOnDisk: Long
+    get() = listOf("", "-wal", "-shm").sumOf { context.getDatabasePath(Db.NAME + it).length() }
 
   /** Works while locked. Before the first unlock there is no key, so nothing is stored. */
   @Synchronized
@@ -137,6 +143,57 @@ class Vault(private val context: Context) {
     }
   }
 
+  /** The key pair for live sharing, made when it is first needed. Only while unlocked. */
+  @Synchronized
+  fun identity(): Identity? {
+    val master = masterKey ?: return null
+    db.readableDatabase.meta(IDENTITY)?.let { return Identity.decode(Envelope.open(master, it, IDENTITY)) }
+    val fresh = Protocol.newIdentity()
+    db.writableDatabase.insertOrThrow(
+        "meta",
+        null,
+        ContentValues().apply {
+          put("name", IDENTITY)
+          put("value", Envelope.seal(master, fresh.encode(), IDENTITY))
+        },
+    )
+    return fresh
+  }
+
+  @Synchronized
+  fun friends(): List<Friend> {
+    val master = masterKey ?: return emptyList()
+    return db.readableDatabase
+        .rawQuery("SELECT id, data FROM friends", null)
+        .use { cursor ->
+          buildList {
+            while (cursor.moveToNext()) {
+              add(Friend.decode(Envelope.open(master, cursor.getBlob(1), "friend " + cursor.getString(0))))
+            }
+          }
+        }
+        .sortedBy { it.name.lowercase() }
+  }
+
+  /** Adds a friend, or replaces one with the same key. */
+  @Synchronized
+  fun saveFriend(friend: Friend) {
+    val master = checkNotNull(masterKey) { "The vault is locked" }
+    db.writableDatabase.replaceOrThrow(
+        "friends",
+        null,
+        ContentValues().apply {
+          put("id", friend.id)
+          put("data", Envelope.seal(master, friend.encode(), "friend " + friend.id))
+        },
+    )
+  }
+
+  @Synchronized
+  fun removeFriend(friend: Friend) {
+    db.writableDatabase.delete("friends", "id = ?", arrayOf(friend.id))
+  }
+
   /** Deletes the history and its keys. This cannot be undone. */
   @Synchronized
   fun destroy() {
@@ -197,7 +254,7 @@ class Vault(private val context: Context) {
         if (it.moveToFirst()) it.getBlob(0) else null
       }
 
-  private class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, 2) {
+  private class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, 3) {
     init {
       setWriteAheadLoggingEnabled(true)
     }
@@ -211,16 +268,21 @@ class Vault(private val context: Context) {
           "CREATE TABLE points (id INTEGER PRIMARY KEY AUTOINCREMENT, segment TEXT NOT NULL REFERENCES segments(id), data BLOB NOT NULL)",
       )
       createPosts(db)
+      createFriends(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
       if (oldVersion < 2) createPosts(db)
+      if (oldVersion < 3) createFriends(db)
     }
 
     private fun createPosts(db: SQLiteDatabase) =
         db.execSQL(
             "CREATE TABLE posts (id INTEGER PRIMARY KEY AUTOINCREMENT, segment TEXT NOT NULL REFERENCES segments(id), data BLOB NOT NULL)",
         )
+
+    private fun createFriends(db: SQLiteDatabase) =
+        db.execSQL("CREATE TABLE friends (id TEXT PRIMARY KEY, data BLOB NOT NULL)")
 
     companion object {
       const val NAME = "history.db"
@@ -229,6 +291,7 @@ class Vault(private val context: Context) {
 
   private companion object {
     const val MASTER = "master_key"
+    const val IDENTITY = "sharing_identity"
     const val SEGMENT_MILLIS = 24 * 60 * 60 * 1000L
   }
 }

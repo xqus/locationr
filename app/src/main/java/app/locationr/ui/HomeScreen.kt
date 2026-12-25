@@ -50,12 +50,13 @@ private enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val la
 fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit) {
   val history = rememberHistory(vault)
   val access = rememberLocationAccess()
+  val friends = rememberFriends(vault)
   var tab by remember { mutableStateOf(Tab.Map) }
   BackHandler(tab != Tab.Map) { tab = Tab.Map }
 
   Box(Modifier.fillMaxSize().background(Kit.surface)) {
     when (tab) {
-      Tab.Map -> MapScreen(history, access, onLock, onDeleteEverything)
+      Tab.Map -> MapScreen(history, access, friends, onLock, onDeleteEverything)
       Tab.Timeline -> TimelineScreen(history)
       Tab.Places -> PlacesScreen(history, access)
       Tab.Scan -> ScanScreen(history, vault, access) { tab = Tab.Timeline }

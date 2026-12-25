@@ -3,6 +3,7 @@ package org.owntracks.android.services
 // Added for Locationr, 2026. Not part of OwnTracks.
 
 import android.Manifest
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -25,6 +26,14 @@ fun interface LocationSink {
   fun record(location: Location, startsNewTrack: Boolean)
 }
 
+/** Shown on the ongoing notification in place of the usual text. */
+class RecorderNotice(
+    val title: String,
+    val text: String,
+    val action: String,
+    val onAction: PendingIntent,
+)
+
 /** What the rest of the app uses to control the background service. */
 object Recorder {
   private const val PREFS = "recorder"
@@ -40,6 +49,9 @@ object Recorder {
 
   private val _mode = MutableStateFlow(MonitoringMode.Significant)
   val mode: StateFlow<MonitoringMode> = _mode
+
+  /** Null for the usual text. */
+  val notice = MutableStateFlow<RecorderNotice?>(null)
 
   @Volatile internal var nextFixStartsNewTrack = false
 

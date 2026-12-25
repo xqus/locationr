@@ -1,6 +1,8 @@
 package app.locationr
 
 import android.app.Application
+import app.locationr.live.LiveSharing
+import app.locationr.live.Settings
 import app.locationr.vault.TrackPoint
 import app.locationr.vault.Vault
 import org.maplibre.android.MapLibre
@@ -14,11 +16,20 @@ class LocationrApp : Application() {
   lateinit var lock: AppLock
     private set
 
+  lateinit var settings: Settings
+    private set
+
+  lateinit var live: LiveSharing
+    private set
+
   override fun onCreate() {
     super.onCreate()
     vault = Vault(this)
     lock = AppLock(this, vault)
+    settings = Settings(this)
+    live = LiveSharing(this)
     Recorder.init(this) { location, startsNewTrack ->
+      live.onPosition(location)
       vault.append(
           TrackPoint(
               timeMillis = location.time,
@@ -30,6 +41,14 @@ class LocationrApp : Application() {
           ),
       )
     }
+    live.init()
+  }
+
+  /** Deletes the history, the friends and their keys, and ends all sharing. */
+  fun startOver() {
+    live.stopAll()
+    settings.clearSharing()
+    lock.startOver()
   }
 
   /** Not in [onCreate], so the recorder can run without loading the map library. */

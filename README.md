@@ -18,7 +18,7 @@ of the source. Every update must be signed with the same key, and `versionCode` 
   Eclipse Public License 1.0, unlike the rest.
 - `app`: lock, encrypted storage, map and screens. `geo` holds the place data, `track` works out
   stays, coverage, summits and hotspots from the stored positions, `scan` reads QR codes with ZXing,
-  and `share` draws the share cards.
+  `share` draws the share cards, and `live` shares the current position with friends.
 
 A debug build has `DemoReceiver`, which fills the vault with made-up trips. It is not in the release.
 
@@ -42,9 +42,21 @@ Android destroys the key if the phone's screen lock is removed. There is no back
 
 ## Map
 
-MapLibre Native (OpenGL build) with the OpenFreeMap "positron" style. Map images are not cached on
-disk. `INTERNET` is used for nothing else, and `CAMERA`
-only while the Scan screen is open.
+MapLibre Native (OpenGL build) with the OpenFreeMap "positron" style, or another style whose address
+is set in About. Map images are not cached on disk.
+
+`INTERNET` is used for the map and for live sharing, and `CAMERA` only while a scan screen is open.
+
+## Live sharing
+
+Off until the user starts it for a friend, for a limited time. Two phones pair by scanning each
+other's QR code. The newest position is encrypted on the phone to that friend and left in a mailbox
+on a relay that the user picks; only its own successor replaces it, so the relay holds no history.
+The relay sees when mailboxes are used and from which IP address, but not who or where anyone is.
+Pausing the recorder ends sharing. Release builds accept only `https` relay addresses.
+
+The keys for sending work while the app is locked, so they are encrypted with a Keystore key that
+needs no unlock. The keys for reading friends' positions are in the locked storage.
 
 ## License
 

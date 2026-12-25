@@ -139,6 +139,7 @@ enum class Tone(val main: Color, val soft: Color, val ink: Color) {
   Trail(Kit.trail, Kit.trailSoft, Kit.trail),
   Voyage(Kit.voyage, Kit.voyageSoft, Kit.voyageInk),
   Summit(Kit.summit, Kit.summitSoft, Kit.summitInk),
+  Lake(Kit.lake, Kit.lakeSoft, Kit.ink),
   Neutral(Kit.ink, Kit.surfaceSunken, Kit.inkMuted),
 }
 

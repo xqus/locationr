@@ -161,6 +161,14 @@ private fun Explanation(question: Question, access: LocationAccess) =
     )
 
 /** The one thing that keeps the recorder from working fully, if there is one. */
+/** True while [RecordingNotice] has something to say. */
+val LocationAccess.needsAttention: Boolean
+  @Composable
+  get() {
+    val recording by Recorder.recording.collectAsStateWithLifecycle()
+    return isDenied || !isGranted || !isTurnedOn || recording && !isGrantedAlways
+  }
+
 @Composable
 fun RecordingNotice(access: LocationAccess, modifier: Modifier = Modifier) {
   val recording by Recorder.recording.collectAsStateWithLifecycle()

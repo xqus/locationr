@@ -35,12 +35,12 @@ class MainActivity : ComponentActivity() {
       LocationrTheme {
         val state by app.lock.state.collectAsStateWithLifecycle()
         if (state == LockState.Unlocked) {
-          HomeScreen(app.vault, onLock = app.lock::lock, onDeleteEverything = app.lock::startOver)
+          HomeScreen(app.vault, onLock = app.lock::lock, onDeleteEverything = app::startOver)
         } else {
           LockScreen(
               state,
               onUnlock = { app.lock.requestUnlock(this) },
-              onStartOver = app.lock::startOver,
+              onStartOver = app::startOver,
           )
         }
       }

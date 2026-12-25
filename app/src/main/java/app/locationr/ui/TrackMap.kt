@@ -75,7 +75,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
-/** OpenFreeMap's light OpenStreetMap style. No account or key, and app use is allowed. */
+/** OpenFreeMap's light OpenStreetMap style, unless the user chose another. No account or key, and app use is allowed. */
 private const val STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 private const val TRACK_SOURCE = "tracks"
 private const val SQUARE_SOURCE = "squares"
@@ -95,6 +95,7 @@ data class Marker(val latitude: Double, val longitude: Double, val kind: Kind, v
     Peak(Kit.summit),
     Stay(Kit.voyage),
     Post(Kit.trail),
+    Friend(Kit.lake),
   }
 }
 
@@ -149,7 +150,8 @@ fun TrackMap(
         loaded.uiSettings.compassGravity = Gravity.TOP or Gravity.END
         loaded.uiSettings.setCompassMargins(0, with(density) { 120.dp.roundToPx() }, with(density) { 20.dp.roundToPx() }, 0)
         loaded.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(62.0, 12.0), 3.0))
-        loaded.setStyle(Style.Builder().fromUri(STYLE_URL)) {
+        val styleUrl = (context.applicationContext as LocationrApp).settings.mapStyle.ifEmpty { STYLE_URL }
+        loaded.setStyle(Style.Builder().fromUri(styleUrl)) {
           it.addHistoryLayers()
           style = it
         }
@@ -205,6 +207,9 @@ fun TrackMap(
     val shown = content.fit
     if (!ready || fitted == fitKey || followRequest > 0 || shown.isEmpty()) return@LaunchedEffect
     fitted = fitKey
+    if (loadedMap.locationComponent.isLocationComponentActivated) {
+      loadedMap.locationComponent.cameraMode = CameraMode.NONE
+    }
     val north = shown.maxOf { it.first }
     val south = shown.minOf { it.first }
     val east = shown.maxOf { it.second }

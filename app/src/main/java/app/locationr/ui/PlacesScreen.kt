@@ -40,6 +40,7 @@ import app.locationr.track.distanceMeters
 import kotlin.math.cos
 
 private enum class Section(val label: Int) {
+  Countries(R.string.countries),
   Coverage(R.string.coverage),
   Mountains(R.string.mountains),
   Cities(R.string.cities),
@@ -54,7 +55,7 @@ private enum class Scope(val label: Int) {
 @Composable
 fun PlacesScreen(history: History, access: LocationAccess) {
   val here = rememberHere(history, access)
-  var section by remember { mutableStateOf(Section.Coverage) }
+  var section by remember { mutableStateOf(Section.Countries) }
   Page {
     Segmented(Section.entries.map { it to stringResource(it.label) }, section) { section = it }
     val geo = history.geo
@@ -63,6 +64,7 @@ fun PlacesScreen(history: History, access: LocationAccess) {
       EmptyNote(stringResource(R.string.working))
     } else {
       when (section) {
+        Section.Countries -> Countries(geo, insights)
         Section.Coverage -> Coverage(geo, insights, here)
         Section.Mountains -> Mountains(geo, insights, here)
         Section.Cities -> Cities(geo, insights)
@@ -92,6 +94,62 @@ private fun showsSeven(geo: Geo, insights: Insights, here: Pair<Double, Double>?
 
 private const val NEAR_METERS = 50_000.0
 private const val NEAREST_COUNT = 10
+
+/** The scratch map: every country with a visit is colored in. */
+@Composable
+private fun Countries(geo: Geo, insights: Insights) {
+  Headline(stringResource(R.string.where_you_have_been))
+  var area by remember { mutableStateOf(MapArea.Europe) }
+  Segmented(
+      listOf(
+          MapArea.Europe to stringResource(R.string.europe),
+          MapArea.World to stringResource(R.string.world),
+      ),
+      area,
+  ) {
+    area = it
+  }
+  val percents = insights.countries.keys.associateWith { insights.percentOfCountry(geo, it) }
+  // Visited but without regions in the data, such as a small island: the lightest shade.
+  val levels = percents.mapValues { (_, percent) -> Format.level(percent ?: 0.5).coerceAtLeast(1) }
+  val counted = insights.countedCountries(geo).size
+  WorldMap(geo, levels, area, stringResource(R.string.world_map_description, counted))
+  CoverageScale(stringResource(R.string.none), stringResource(R.string.most))
+  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+    StatTile(
+        stringResource(R.string.countries),
+        "$counted",
+        R.drawable.ic_flag,
+        Tone.Voyage,
+        Modifier.weight(1f),
+        stringResource(R.string.of_195),
+    )
+    StatTile(
+        stringResource(R.string.cities),
+        "${insights.cities.size}",
+        R.drawable.ic_city,
+        Tone.Voyage,
+        Modifier.weight(1f),
+        stringResource(R.string.visited),
+    )
+  }
+  if (insights.countries.isEmpty()) {
+    EmptyNote(stringResource(R.string.no_countries))
+  } else {
+    KitCard {
+      insights.countries.entries.sortedByDescending { it.value.first }.forEachIndexed { i, (index, visit) ->
+        if (i > 0) RowDivider()
+        PlaceRow(
+            geo.countries[index].name,
+            R.drawable.ic_flag,
+            Tone.Voyage,
+            stringResource(R.string.first_visit, Format.date(visit.first)),
+            percents[index]?.let(Format::percent),
+        )
+      }
+    }
+  }
+}
 
 /** A share of something, with the count behind it. */
 private class Share(val label: String, val part: Int, val total: Int) {

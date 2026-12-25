@@ -187,7 +187,7 @@ fun ScanScreen(history: History, vault: Vault, access: LocationAccess, onSeeTime
 
 /** The camera, until a QR code is in view. */
 @Composable
-private fun CodeCamera(modifier: Modifier, onCode: (String) -> Unit) {
+fun CodeCamera(modifier: Modifier, onCode: (String) -> Unit) {
   val context = LocalContext.current
   val owner = LocalLifecycleOwner.current
   // A texture, so that the page can clip and scroll it.
@@ -233,7 +233,7 @@ private fun QrReader.read(image: ImageProxy): String? {
   return read(bytes, plane.rowStride, image.width, image.height)
 }
 
-private fun Context.hasCameraPermission() =
+internal fun Context.hasCameraPermission() =
     ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 /** Where the phone is now. Waits a moment for a good position, and gives up rather than guess. */

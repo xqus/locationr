@@ -48,18 +48,6 @@ class Visit(val first: Long, val last: Long, val days: Int)
 
 class CityVisit(val visit: Visit, val cells: Set<Long>)
 
-class Hotspot(val cell: Long, val millis: Long) {
-  /** 1 to 4, for the shades of the map. */
-  val level: Int
-    get() =
-        when {
-          millis < HOUR / 2 -> 1
-          millis < 2 * HOUR -> 2
-          millis < 10 * HOUR -> 3
-          else -> 4
-        }
-}
-
 /** Everything the screens show about the whole history. Computed on the phone, never stored. */
 class Insights(
     val stays: List<Stay>,
@@ -74,8 +62,6 @@ class Insights(
     val cities: Map<Int, CityVisit>,
     /** Peak index to the time it was first reached. */
     val peaks: Map<Int, Long>,
-    val hotspots: List<Hotspot>,
-    val areas: List<Pair<String, Long>>,
 ) {
   /** The countries of the 195 that were visited. */
   fun countedCountries(geo: Geo): Set<Int> =
@@ -141,25 +127,6 @@ class Insights(
         }
       }
 
-      val time = HashMap<Long, Long>()
-      points.forEachIndexed { i, point ->
-        val next = points.getOrNull(i + 1)
-        val until =
-            when {
-              next == null -> now
-              next.startsNewTrack || distanceMeters(point, next) > 300 -> null
-              else -> next.timeMillis
-            } ?: return@forEachIndexed
-        val millis = until - point.timeMillis
-        if (millis > 0) time.merge(Grid.cell(point.latitude, point.longitude), millis, Long::plus)
-      }
-      val hotspots = time.filterValues { it >= 2 * 60_000 }.map { (cell, millis) -> Hotspot(cell, millis) }
-      val areas =
-          hotspots
-              .groupBy { geo.nameOf(Grid.centerLatitude(it.cell), Grid.centerLongitude(it.cell)) }
-              .mapNotNull { (name, inArea) -> name?.let { it to inArea.sumOf(Hotspot::millis) } }
-              .sortedByDescending { it.second }
-
       return Insights(
           stays = stays,
           home = home,
@@ -171,8 +138,6 @@ class Insights(
           cities =
               seen.cities.mapValues { (city, days) -> CityVisit(days.toVisit(), seen.cityCells.getValue(city)) },
           peaks = seen.peaks,
-          hotspots = hotspots,
-          areas = areas,
       )
     }
 
@@ -301,7 +266,7 @@ class Insights(
   }
 }
 
-private const val HOUR = 3_600_000L
+internal const val HOUR = 3_600_000L
 
 private fun Stay.days(zone: ZoneId): List<LocalDate> {
   val from = Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
