@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- To try live sharing against a relay on the same computer. -->
     <application android:usesCleartextTraffic="true">
-        <!-- adb shell am broadcast -n app.locationr/.DemoReceiver, with the app unlocked once before. -->
+        <!-- adb shell am broadcast -n com.xqus.locationr/.DemoReceiver, with the app unlocked once before. -->
         <receiver
             android:name=".DemoReceiver"
             android:exported="true"

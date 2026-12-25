@@ -265,19 +265,4 @@
     <string name="nearest_none">There are no known peaks within 50 km.</string>
     <string name="your_summits">Your summits</string>
     <string name="peak_away">%1$s away. %2$s</string>
-
-    <string name="move_hint">Locationr has a new app. Move your history to it.</string>
-    <string name="move_open">Move</string>
-    <string name="move_title">Move to the new app</string>
-    <string name="move_body">This sends your history, scanned posts and settings straight to the new Locationr on this phone. Nothing leaves the phone, and nothing is deleted here.\n\nRecording and live sharing stop in this app. Friends don\'t move, so scan each other\'s codes again in the new app.</string>
-    <string name="move_start">Move my history</string>
-    <string name="moving">Moving</string>
-    <string name="move_not_ready">Open the new app and unlock it once. Then come back and try again.</string>
-    <string name="move_failed">Not everything was moved. Nothing is lost here. Keep both apps installed and try again.</string>
-    <string name="move_done_before">The new app already has everything</string>
-    <plurals name="move_done">
-        <item quantity="one">%d position moved</item>
-        <item quantity="other">%d positions moved</item>
-    </plurals>
-    <string name="move_done_next">Open the new app and check that your history is there. Then you can uninstall this one.</string>
 </resources>

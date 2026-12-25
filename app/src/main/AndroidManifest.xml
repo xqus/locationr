@@ -10,9 +10,9 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- The same app under its new ID, which the history is moved to. -->
+    <!-- The same app under its first ID, which the history can be moved from. -->
     <queries>
-        <package android:name="com.xqus.locationr" />
+        <package android:name="app.locationr" />
     </queries>
 
     <application
@@ -34,5 +34,10 @@
             </intent-filter>
         </activity>
         <receiver android:name=".live.LiveReceiver" android:exported="false" />
+        <!-- Checks that the caller is signed with the same key. -->
+        <provider
+            android:name=".move.MoveIn"
+            android:authorities="${applicationId}.move"
+            android:exported="true" />
     </application>
 </manifest>

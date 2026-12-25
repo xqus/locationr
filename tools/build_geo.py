@@ -9,7 +9,7 @@ SOURCES holds:
 FYLKER_OG_KOMMUNER is a checkout of github.com/robhop/fylker-og-kommuner, made from Kartverket's
 borders, CC BY 4.0.
 
-Needs shapely 2. The files are read by app.locationr.geo.GeoReader; keep the two in step.
+Needs shapely 2. The files are read by com.xqus.locationr.geo.GeoReader; keep the two in step.
 """
 
 import json
@@ -22,7 +22,7 @@ from shapely.geometry import MultiPolygon, Point, shape
 import numpy as np
 
 SCALE = 10_000  # 1e-4 degrees, about 11 m
-CELL_DEGREES = 324 / 111_195  # keep in step with app.locationr.geo.Grid
+CELL_DEGREES = 324 / 111_195  # keep in step with com.xqus.locationr.geo.Grid
 
 # The 193 members of the United Nations, the Vatican and Palestine.
 COUNTED = set(
