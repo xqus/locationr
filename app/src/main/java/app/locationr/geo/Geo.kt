@@ -1,5 +1,6 @@
 package app.locationr.geo
 
+import app.locationr.track.distanceMeters
 import java.io.InputStream
 import kotlin.math.cos
 import kotlin.math.floor
@@ -78,6 +79,14 @@ class Geo(
           ?: where(latitude, longitude)?.let { at ->
             at.kommune?.let { kommuner[it].name } ?: regions[at.region].name
           }
+
+  /** The [count] peaks nearest to a place with their distance in meters, the nearest first. */
+  fun nearestPeaks(latitude: Double, longitude: Double, count: Int, maxMeters: Double): List<Pair<Int, Double>> =
+      peaks.indices
+          .map { it to distanceMeters(latitude, longitude, peaks[it].latitude, peaks[it].longitude) }
+          .filter { it.second <= maxMeters }
+          .sortedBy { it.second }
+          .take(count)
 
   fun peaksNear(latitude: Double, longitude: Double, meters: Double): List<Int> =
       peakIndex.within(latitude, longitude, meters).map { it.first }

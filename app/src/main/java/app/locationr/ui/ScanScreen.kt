@@ -238,7 +238,7 @@ private fun Context.hasCameraPermission() =
 
 /** Where the phone is now. Waits a moment for a good position, and gives up rather than guess. */
 @SuppressLint("MissingPermission")
-private suspend fun Context.currentPosition(): Location? {
+internal suspend fun Context.currentPosition(): Location? {
   val manager = getSystemService(LocationManager::class.java)
   val provider =
       listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)

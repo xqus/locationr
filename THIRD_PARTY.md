@@ -11,7 +11,8 @@ that the app uses to control it. It is a separate module: the app calls it, and 
 in `app/`. Keep it that way, and put any further code taken from OwnTracks in `recorder/`.
 
 - Changed files say so at the top.
-- Whoever gets the app must be told how to get this source, also when they only get the APK.
+- Whoever gets the app must be told how to get this source, also when they only get the APK. The
+  About screen links to it.
 - The contributors to OwnTracks give no warranty and accept no liability. Terms of Locationr that
   differ from the Eclipse Public License are offered by Locationr alone.
 

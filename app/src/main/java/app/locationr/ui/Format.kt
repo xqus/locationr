@@ -1,7 +1,6 @@
 package app.locationr.ui
 
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -10,12 +9,9 @@ import kotlin.math.roundToInt
 /** Numbers, dates and times the way the design kit writes them. */
 object Format {
   private val day = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
-  private val longDay = DateTimeFormatter.ofPattern("EEEE d MMM yyyy", Locale.ENGLISH)
   private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
   fun date(millis: Long): String = day.format(local(millis))
-
-  fun longDate(date: LocalDate): String = longDay.format(date)
 
   fun time(millis: Long): String = time.format(local(millis))
 

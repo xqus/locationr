@@ -10,7 +10,12 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.Lifecycle
@@ -48,6 +54,9 @@ class LocationAccess internal constructor(private val context: Context) {
   var isDenied by mutableStateOf(false)
     internal set
 
+  /** What to explain before Android asks. Google Play requires this, and it is only fair. */
+  internal var explaining by mutableStateOf<Question?>(null)
+
   internal var askOnce: () -> Unit = {}
   internal var askAlways: () -> Unit = {}
   internal var afterGrant: () -> Unit = {}
@@ -68,7 +77,11 @@ class LocationAccess internal constructor(private val context: Context) {
   fun use(action: () -> Unit) {
     if (isGranted) return action()
     afterGrant = action
-    askOnce()
+    explaining = Question.Once
+  }
+
+  fun useAlways() {
+    explaining = Question.Always
   }
 
   fun openAppSettings() =
@@ -81,6 +94,11 @@ class LocationAccess internal constructor(private val context: Context) {
 
   fun openLocationSettings() =
       context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+}
+
+internal enum class Question {
+  Once,
+  Always,
 }
 
 @Composable
@@ -113,8 +131,34 @@ fun rememberLocationAccess(): LocationAccess {
   LaunchedEffect(access.isGranted) {
     if (access.isGranted && !Recorder.hasBeenSet(context)) Recorder.start(context)
   }
+  access.explaining?.let { Explanation(it, access) }
   return access
 }
+
+@Composable
+private fun Explanation(question: Question, access: LocationAccess) =
+    AlertDialog(
+        onDismissRequest = { access.explaining = null },
+        title = { Text(stringResource(R.string.location_title), style = Kit.title) },
+        text = {
+          Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.location_use), style = Kit.body)
+            Text(stringResource(R.string.location_stays), style = Kit.body)
+            if (question == Question.Always) Text(stringResource(R.string.location_always), style = Kit.body)
+          }
+        },
+        confirmButton = {
+          TextButton({
+            access.explaining = null
+            if (question == Question.Once) access.askOnce() else access.askAlways()
+          }) {
+            Text(stringResource(R.string.go_on), style = Kit.label, color = Kit.trail)
+          }
+        },
+        dismissButton = {
+          TextButton({ access.explaining = null }) { Text(stringResource(R.string.not_now), style = Kit.label) }
+        },
+    )
 
 /** The one thing that keeps the recorder from working fully, if there is one. */
 @Composable
@@ -127,7 +171,7 @@ fun RecordingNotice(access: LocationAccess, modifier: Modifier = Modifier) {
     !access.isTurnedOn ->
         Notice(R.string.location_off, R.string.open_settings, modifier, access::openLocationSettings)
     recording && !access.isGrantedAlways ->
-        Notice(R.string.always_hint, R.string.allow, modifier) { access.askAlways() }
+        Notice(R.string.always_hint, R.string.allow, modifier) { access.useAlways() }
   }
 }
 

@@ -34,7 +34,8 @@
     <string name="privacy_body">Your history is encrypted on this phone and is never sent anywhere.\n\nThere is no backup. The history is lost if you uninstall the app or remove the phone\'s screen lock. Changing your PIN is fine.\n\nMap images come from OpenFreeMap over the internet, so its server can see which areas you look at. Places are looked up on the phone.</string>
     <string name="license">License</string>
     <string name="license_hint">MIT, recorder EPL 1.0</string>
-    <string name="license_body">Locationr is open source, under the MIT License.\n\nThe recorder is a changed version of the one in OwnTracks. That part is under the Eclipse Public License 1.0. The contributors to OwnTracks give no warranty and accept no liability, and any terms that differ from that license are offered by Locationr alone.\n\nThe source code, including the recorder, is available from whoever gave you this app.</string>
+    <string name="license_body">Locationr is open source, under the MIT License.\n\nThe recorder is a changed version of the one in OwnTracks. That part is under the Eclipse Public License 1.0. The contributors to OwnTracks give no warranty and accept no liability, and any terms that differ from that license are offered by Locationr alone.\n\nThe source code of the whole app, including the recorder, is public.</string>
+    <string name="source_code">Source code</string>
     <string name="license_mit">MIT License</string>
     <string name="license_epl">Eclipse Public License 1.0</string>
     <string name="license_of_app">Locationr</string>
@@ -109,10 +110,8 @@
     <string name="first_visit">First visit %s</string>
     <string name="no_countries">The first country is coloured as soon as a position is recorded.</string>
 
-    <string name="previous_day">Previous day</string>
-    <string name="next_day">Next day</string>
-    <string name="nothing_this_day">Nothing recorded</string>
-    <string name="timeline_empty">There are no positions from this day.</string>
+    <string name="nothing_recorded">Nothing recorded</string>
+    <string name="timeline_empty">There are no positions from this time.</string>
     <string name="no_stops">No stops longer than 10 minutes yet.</string>
     <string name="home">Home</string>
     <string name="work">Work</string>
@@ -194,4 +193,29 @@
     <string name="card_countries">countries: %s</string>
     <string name="card_distance">travelled this year</string>
     <string name="card_on_foot">%s on foot</string>
+
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="span_day">Day</string>
+    <string name="span_month">Month</string>
+    <string name="span_year">Year</string>
+    <string name="two_towns">%1$s and %2$s</string>
+    <string name="more_towns">%1$s, %2$s and %3$d more</string>
+    <plurals name="places_count">
+        <item quantity="one">%d place</item>
+        <item quantity="other">%d places</item>
+    </plurals>
+
+    <string name="location_title">How Locationr uses your location</string>
+    <string name="location_use">Locationr collects location data to record your travel history, draw your routes, list the places you visit and work out how much of a city or country you have covered, even when the app is closed or not in use.</string>
+    <string name="location_stays">The recorded history is encrypted and stays on this phone. You can pause recording at any time.</string>
+    <string name="location_always">To let recording start by itself after a restart, choose \"Allow all the time\" on the next page.</string>
+    <string name="go_on">Continue</string>
+    <string name="not_now">Not now</string>
+
+    <string name="nearest_peaks">Nearest peaks</string>
+    <string name="nearest_unknown">Record a position or allow location to see the peaks near you.</string>
+    <string name="nearest_none">There are no known peaks within 50 km.</string>
+    <string name="your_summits">Your summits</string>
+    <string name="peak_away">%1$s away. %2$s</string>
 </resources>

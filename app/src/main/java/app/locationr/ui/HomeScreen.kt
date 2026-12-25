@@ -57,7 +57,7 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
     when (tab) {
       Tab.Map -> MapScreen(history, access, onLock, onDeleteEverything)
       Tab.Timeline -> TimelineScreen(history)
-      Tab.Places -> PlacesScreen(history)
+      Tab.Places -> PlacesScreen(history, access)
       Tab.Scan -> ScanScreen(history, vault, access) { tab = Tab.Timeline }
       Tab.Share -> ShareScreen(history)
     }

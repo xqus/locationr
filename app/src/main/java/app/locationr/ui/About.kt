@@ -4,10 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -142,17 +140,14 @@ private fun Front(onOpen: (AboutPage) -> Unit, onClose: () -> Unit, onDelete: ()
       )
     }
 
-/** The place of the hero graphic, 390 by 214. Until there is one, it shows the app's own mark. */
 @Composable
 private fun Hero() =
-    Box(Modifier.fillMaxWidth().aspectRatio(390f / 214f).background(Kit.trail), Alignment.Center) {
-      Image(
-          painterResource(R.drawable.ic_launcher_foreground),
-          null,
-          Modifier.size(200.dp),
-          contentScale = ContentScale.Fit,
-      )
-    }
+    Image(
+        painterResource(R.drawable.about_hero),
+        null,
+        Modifier.fillMaxWidth().aspectRatio(390f / 214f),
+        contentScale = ContentScale.Crop,
+    )
 
 @Composable
 private fun LicensePage(onOpen: (AboutPage) -> Unit, onBack: () -> Unit) =
@@ -167,6 +162,7 @@ private fun LicensePage(onOpen: (AboutPage) -> Unit, onBack: () -> Unit) =
             LicenseText.Epl,
             onOpen,
         )
+        WebRow(stringResource(R.string.source_code), "github.com/xqus/locationr", "https://github.com/xqus/locationr")
         WebRow("OwnTracks", "github.com/owntracks/android", "https://github.com/owntracks/android")
       }
     }
