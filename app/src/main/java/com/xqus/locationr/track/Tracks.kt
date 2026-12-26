@@ -38,10 +38,13 @@ object Tracks {
   private const val IMPOSSIBLE_KMH = 1300.0
 
   /** A step this long is not a bad fix, so its own speed decides. */
-  private const val LONG_STEP_METERS = 1000.0
+  private const val LONG_STEP_METERS = 500.0
 
   /** Steps on each side that vote on the speed, so one bad fix does not split a walk. */
   private const val WINDOW = 2
+
+  /** A step that took longer was mostly a wait, which says nothing about the steps around it. */
+  private const val WAIT_MILLIS = 2 * 60_000L
 
   fun summarize(points: List<TrackPoint>): Summary = summarizeSettled(Stays.settle(points))
 
@@ -75,7 +78,10 @@ object Tracks {
     val speeds = track.zipWithNext(::kmh)
     val kinds = speeds.indices.map { i ->
       val window =
-          speeds.subList((i - WINDOW).coerceAtLeast(0), min(i + WINDOW + 1, speeds.size)).sorted()
+          ((i - WINDOW).coerceAtLeast(0)..min(i + WINDOW, speeds.lastIndex))
+              .filter { it == i || track[it + 1].timeMillis - track[it].timeMillis <= WAIT_MILLIS }
+              .map { speeds[it] }
+              .sorted()
       val isLong = distanceMeters(track[i], track[i + 1]) > LONG_STEP_METERS
       val speed = if (isLong) speeds[i] else window[window.size / 2]
       if (speed > FOOT_MAX_KMH) Travel.Vehicle else Travel.Foot

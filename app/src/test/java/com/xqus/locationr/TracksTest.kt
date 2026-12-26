@@ -49,6 +49,24 @@ class TracksTest {
   }
 
   @Test
+  fun `a short drive with few positions stays a drive while more positions arrive`() {
+    val parked = north(1, 0.0).single()
+    var track = listOf(parked)
+    // The first position on the way holds the wait before it.
+    track = track + parked.copy(latitude = parked.latitude + 200 / 111_195.0, timeMillis = 300_000)
+    repeat(1) {
+      track = track + track.last().let { p -> p.copy(latitude = p.latitude + 200 / 111_195.0, timeMillis = p.timeMillis + 30_000) }
+    }
+    val arrived = track.last()
+    val later = arrived.copy(latitude = arrived.latitude + 50 / 111_195.0, timeMillis = arrived.timeMillis + 200_000)
+    val back = later.copy(latitude = later.latitude - 50 / 111_195.0, timeMillis = later.timeMillis + 200_000)
+    for (points in listOf(track, track + later, track + later + back)) {
+      val drive = Tracks.summarize(points).legs.first { it.travel == Travel.Vehicle }
+      assertTrue(drive.points.containsAll(track.drop(1)))
+    }
+  }
+
+  @Test
   fun `a new recording is not joined to the last one`() {
     val first = north(5, 80.0)
     val far = first.last().copy(latitude = 61.0, timeMillis = first.last().timeMillis + 3_600_000)

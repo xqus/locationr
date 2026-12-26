@@ -49,11 +49,13 @@ is set in About. Map images are not cached on disk.
 
 ## Live sharing
 
-Off until the user starts it for a friend, for a limited time. Two phones pair by scanning each
+Off until the user starts it for a friend, for a limited time, until stopped, or for one position. Two phones pair by scanning each
 other's QR code. The newest position is encrypted on the phone to that friend and left in a mailbox
 on a relay that the user picks; only its own successor replaces it, so the relay holds no history.
 The relay sees when mailboxes are used and from which IP address, but not who or where anyone is.
-Pausing the recorder ends sharing. The app shows whether the relay answers (`GET /health`) and counts,
+Pausing the recorder ends sharing. To spare the battery, `Outbox` sends after 50 m or 15 minutes, at
+most once a minute, waits longer after each failure, and does not try without a network. Friends'
+positions are fetched only while the map is on screen. The app shows whether the relay answers (`GET /health`) and counts,
 on the phone, what passes through it. Release builds accept only `https` relay addresses.
 
 The keys for sending work while the app is locked, so they are encrypted with a Keystore key that
