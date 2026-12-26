@@ -56,7 +56,8 @@ enum class CardTone(
 class CardContent(
     val overline: String,
     val number: String,
-    val title: String,
+    /** The same text in several lengths, the longest first. The first that fits is used. */
+    val titles: List<String>,
     val footnote: String,
     /** Indexes of countries. */
     val countries: Set<Int>,
@@ -109,7 +110,8 @@ object ShareCard {
     number.fitTo(content.number, right - left)
     canvas.drawText(content.number, left, 288 * UNIT, number)
     val title = text(display, 600, 20f, tone.ink, -0.01f)
-    lines(content.title, title, right - left).take(2).forEachIndexed { i, line ->
+    val wrapped = content.titles.map { lines(it, title, right - left) }
+    (wrapped.firstOrNull { it.size <= 2 } ?: wrapped.last()).take(2).forEachIndexed { i, line ->
       canvas.drawText(line, left, (314 + 24 * i) * UNIT, title)
     }
 
