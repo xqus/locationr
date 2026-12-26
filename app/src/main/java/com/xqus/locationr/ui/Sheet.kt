@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -84,12 +85,12 @@ fun SubPageTitle(title: String, onBack: () -> Unit) =
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-      RoundButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
+      RoundButton(R.drawable.ic_back, stringResource(R.string.back), onClick = onBack)
       Text(title, Modifier.semantics { heading() }, style = Kit.title)
     }
 
 @Composable
-fun LinkRow(title: String, hint: String, onClick: () -> Unit) {
+fun LinkRow(title: String, hint: String, dot: Color? = null, onClick: () -> Unit) {
   Row(
       Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(vertical = 10.dp),
       Arrangement.spacedBy(12.dp),
@@ -97,7 +98,10 @@ fun LinkRow(title: String, hint: String, onClick: () -> Unit) {
   ) {
     Column(Modifier.weight(1f)) {
       Text(title, style = Kit.label)
-      Text(hint, style = Kit.caption)
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (dot != null) Dot(dot)
+        Text(hint, style = Kit.caption)
+      }
     }
     Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(20.dp), Kit.inkMuted)
   }

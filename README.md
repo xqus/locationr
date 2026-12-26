@@ -53,7 +53,8 @@ Off until the user starts it for a friend, for a limited time. Two phones pair b
 other's QR code. The newest position is encrypted on the phone to that friend and left in a mailbox
 on a relay that the user picks; only its own successor replaces it, so the relay holds no history.
 The relay sees when mailboxes are used and from which IP address, but not who or where anyone is.
-Pausing the recorder ends sharing. Release builds accept only `https` relay addresses.
+Pausing the recorder ends sharing. The app shows whether the relay answers (`GET /health`) and counts,
+on the phone, what passes through it. Release builds accept only `https` relay addresses.
 
 The keys for sending work while the app is locked, so they are encrypted with a Keystore key that
 needs no unlock. The keys for reading friends' positions are in the locked storage.

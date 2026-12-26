@@ -19,8 +19,8 @@ android {
     applicationId = "com.xqus.locationr"
     minSdk = 30
     targetSdk = 36
-    versionCode = 9
-    versionName = "0.6.1"
+    versionCode = 10
+    versionName = "0.7.0"
     ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
   }
 

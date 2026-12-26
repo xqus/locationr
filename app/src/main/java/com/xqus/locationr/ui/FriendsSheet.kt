@@ -59,6 +59,8 @@ private sealed interface FriendsPage {
 
   data object Scan : FriendsPage
 
+  data object RelayStatus : FriendsPage
+
   data object RelayAddress : FriendsPage
 
   data class New(val invite: Invite) : FriendsPage
@@ -80,15 +82,18 @@ fun FriendsSheet(friends: Friends, access: LocationAccess, onShow: (LivePosition
             pages.clear()
             pages += FriendsPage.New(it)
           }
+      FriendsPage.RelayStatus -> RelayPage(friends, onChange = { pages += FriendsPage.RelayAddress }, back)
       FriendsPage.RelayAddress ->
           AddressPage(
-              stringResource(R.string.relay),
+              stringResource(R.string.relay_address),
               stringResource(R.string.relay_note),
               friends.settings.relay,
               canBeEmpty = false,
               onSave = {
                 friends.settings.relay = it
-                back()
+                // Next, the user wants to know whether it works.
+                pages.removeAt(pages.lastIndex)
+                if (pages.lastOrNull() != FriendsPage.RelayStatus) pages += FriendsPage.RelayStatus
               },
               back,
           )
@@ -160,7 +165,10 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
         PrimaryButton(stringResource(R.string.add_friend), { onOpen(FriendsPage.Code) }, Modifier.fillMaxWidth())
         Column {
           RowDivider()
-          LinkRow(stringResource(R.string.relay), friends.settings.relay) { onOpen(FriendsPage.RelayAddress) }
+          val stats = relayStats(friends)
+          LinkRow(stringResource(R.string.relay), relayState(stats), relayColor(stats)) {
+            onOpen(FriendsPage.RelayStatus)
+          }
         }
       }
     }

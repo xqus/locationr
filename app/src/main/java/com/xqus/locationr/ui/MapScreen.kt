@@ -169,9 +169,17 @@ fun MapScreen(
             FloatingCard { if (showsHotspots) TimeSpent(hotspots) else Distances(summary) }
           }
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            RoundButton(R.drawable.ic_friends, stringResource(R.string.friends)) { showFriends = true }
+            val relay = relayStats(friends)?.takeIf { it.isKnown }
+            val name = stringResource(R.string.friends)
+            RoundButton(
+                R.drawable.ic_friends,
+                if (relay == null) name else stringResource(R.string.friends_relay, name, relayState(relay)),
+                relay?.let(::relayColor),
+            ) {
+              showFriends = true
+            }
             RoundButton(R.drawable.ic_info, stringResource(R.string.about)) { showAbout = true }
-            RoundButton(R.drawable.ic_lock, stringResource(R.string.lock_now), onLock)
+            RoundButton(R.drawable.ic_lock, stringResource(R.string.lock_now), onClick = onLock)
             RoundButton(R.drawable.ic_position, stringResource(R.string.my_position)) {
               access.use { follow++ }
             }

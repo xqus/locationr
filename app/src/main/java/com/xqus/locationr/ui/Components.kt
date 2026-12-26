@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
@@ -75,18 +76,22 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     }
 
 @Composable
-fun RoundButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit) =
-    Surface(
-        onClick,
-        Modifier.size(48.dp),
-        shape = CircleShape,
-        color = Kit.surfaceRaised,
-        border = BorderStroke(1.dp, Kit.line),
-        shadowElevation = 4.dp,
-    ) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), description, Modifier.size(24.dp), Kit.ink)
+fun RoundButton(@DrawableRes icon: Int, description: String, dot: Color? = null, onClick: () -> Unit) =
+    Box {
+      Surface(
+          onClick,
+          Modifier.size(48.dp),
+          shape = CircleShape,
+          color = Kit.surfaceRaised,
+          border = BorderStroke(1.dp, Kit.line),
+          shadowElevation = 4.dp,
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(painterResource(icon), description, Modifier.size(24.dp), Kit.ink)
+        }
       }
+      // Above the button and its shadow.
+      if (dot != null) Dot(dot, Modifier.align(Alignment.TopEnd).zIndex(1f))
     }
 
 @Composable

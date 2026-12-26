@@ -2,6 +2,7 @@ package com.xqus.locationr
 
 import android.app.Application
 import com.xqus.locationr.live.LiveSharing
+import com.xqus.locationr.live.RelayMonitor
 import com.xqus.locationr.live.Settings
 import com.xqus.locationr.vault.TrackPoint
 import com.xqus.locationr.vault.Vault
@@ -19,6 +20,9 @@ class LocationrApp : Application() {
   lateinit var settings: Settings
     private set
 
+  lateinit var monitor: RelayMonitor
+    private set
+
   lateinit var live: LiveSharing
     private set
 
@@ -27,7 +31,8 @@ class LocationrApp : Application() {
     vault = Vault(this)
     lock = AppLock(this, vault)
     settings = Settings(this)
-    live = LiveSharing(this)
+    monitor = RelayMonitor(this, settings)
+    live = LiveSharing(this, monitor)
     Recorder.init(this) { location, startsNewTrack ->
       live.onPosition(location)
       vault.append(
@@ -48,6 +53,7 @@ class LocationrApp : Application() {
   fun startOver() {
     live.stopAll()
     settings.clearSharing()
+    monitor.clear()
     lock.startOver()
   }
 

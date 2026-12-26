@@ -1,6 +1,6 @@
 # Privacy policy for Locationr
 
-Last updated: 25 December 2026
+Last updated: 26 December 2026
 
 Locationr is an Android app made by Audun Larsen. It keeps a record of where you have been on your own phone. Your history is never sent to us or anyone else. Your current position leaves the phone only if you share it with a friend. The app has no account, ads or analytics.
 
@@ -10,6 +10,7 @@ Locationr is an Android app made by Audun Larsen. It keeps a record of where you
 - **Scanned posts:** the code of a Stolpejakten post, the number if you type it, the time and where you stood. The camera is used only to read codes, and no picture is kept.
 - **Friends:** the name you give each friend, their public key and the address of their relay, which is a small server that passes on live positions.
 - **Settings,** such as the recording mode, your relay's address, another map server, and the name you show to friends.
+- **Relay numbers:** how many live positions your phone has sent and received through your relay, how many requests it answered, and when it last answered. They hold no positions or names, are not encrypted, and are not sent anywhere.
 
 Your history, scanned posts and friends are encrypted. They can be opened only after you unlock the app with your fingerprint, face or phone PIN. While you share, the app also keeps what it needs to send your position when it is locked. That is encrypted too, but does not need an unlock. The settings are not encrypted. Nothing the app stores is included in Android's backups.
 
@@ -33,7 +34,7 @@ While you share, the app sends your newest position, its accuracy and time, and 
 
 Positions pass through a relay. The app has none built in: you enter an address, or use the relay of a friend whose code you scan. The relay can't read the positions. Our relay software keeps only the newest message from each sender, in memory, until sharing ends and for at most 24 hours.
 
-A relay sees your IP address and when your phone connects. If you have added friends, your phone contacts their relays every 15 seconds while the map is open, even when nobody is sharing. Our relay software writes no addresses or requests to its log, and holds IP addresses in memory for about a minute to limit traffic. Whoever runs a relay is responsible for it, and their web server may keep its own log.
+A relay sees your IP address and when your phone connects. If you have added friends, your phone contacts their relays every 15 seconds while the map is open, even when nobody is sharing. If you have entered a relay, your phone also checks that it answers: about once a minute while the map is open, and every 15 seconds while it does not answer or its page is open. This check holds nothing about you. Our relay software writes no addresses or requests to its log, and holds IP addresses in memory for about a minute to limit traffic. Whoever runs a relay is responsible for it, and their web server may keep its own log.
 
 ## Contact
 

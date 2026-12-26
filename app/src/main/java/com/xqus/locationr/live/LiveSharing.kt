@@ -32,7 +32,7 @@ import org.owntracks.android.services.RecorderNotice
  *
  * Everything that touches the network or the stored shares runs one at a time.
  */
-class LiveSharing(private val context: Context) {
+class LiveSharing(private val context: Context, private val monitor: RelayMonitor) {
   private val store = ShareStore(context)
   private val oneAtATime = Dispatchers.IO.limitedParallelism(1)
   private val scope = CoroutineScope(SupervisorJob() + oneAtATime)
@@ -145,7 +145,10 @@ class LiveSharing(private val context: Context) {
                   isRepeat,
               )
           allSent =
-              talk { Relay(share.relay).put(share.channel.mailbox, share.channel.seal(position), secondsLeft(share)) } &&
+              talk {
+                monitor.relay(share.relay).put(share.channel.mailbox, share.channel.seal(position), secondsLeft(share))
+                monitor.onSent(share.relay)
+              } &&
                   allSent
         }
         isReachable.value = allSent
@@ -164,7 +167,7 @@ class LiveSharing(private val context: Context) {
     val stopped = _shares.value.filter { it.isStopped }
     if (stopped.isNotEmpty()) {
       awake {
-        val told = stopped.filter { share -> talk { Relay(share.relay).delete(share.channel.mailbox) } }
+        val told = stopped.filter { share -> talk { monitor.relay(share.relay).delete(share.channel.mailbox) } }
         change { shares -> shares.filterNot { it in told } }
       }
     }

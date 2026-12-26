@@ -20,7 +20,7 @@ import com.xqus.locationr.live.Invite
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.live.LiveSharing
 import com.xqus.locationr.live.Protocol
-import com.xqus.locationr.live.Relay
+import com.xqus.locationr.live.RelayMonitor
 import com.xqus.locationr.live.Settings
 import com.xqus.locationr.live.Share
 import com.xqus.locationr.vault.Friend
@@ -35,7 +35,12 @@ import kotlinx.coroutines.withContext
 
 /** The friends and where they are. It lives only as long as the app is unlocked. */
 @Stable
-class Friends(private val vault: Vault, val live: LiveSharing, val settings: Settings) {
+class Friends(
+    private val vault: Vault,
+    val live: LiveSharing,
+    val settings: Settings,
+    val monitor: RelayMonitor,
+) {
   var all by mutableStateOf(emptyList<Friend>())
     private set
 
@@ -86,6 +91,7 @@ class Friends(private val vault: Vault, val live: LiveSharing, val settings: Set
               position.sentAt >= (newest[friend.id] ?: Long.MIN_VALUE) -> {
                 newest[friend.id] = position.sentAt
                 positions[friend.id] = position
+                monitor.onReceived(friend.relay, friend.id, position.sentAt)
               }
             }
           }
@@ -96,7 +102,7 @@ class Friends(private val vault: Vault, val live: LiveSharing, val settings: Set
   private fun read(friend: Friend): Result<LivePosition?> =
       try {
         val channel = channels(friend)?.fromFriend
-        Result.success(channel?.let { Relay(friend.relay).get(it.mailbox)?.let(it::open) })
+        Result.success(channel?.let { monitor.relay(friend.relay).get(it.mailbox)?.let(it::open) })
       } catch (e: IOException) {
         Result.failure(e)
       }
@@ -111,20 +117,20 @@ class Friends(private val vault: Vault, val live: LiveSharing, val settings: Set
 @Composable
 fun rememberFriends(vault: Vault): Friends {
   val app = LocalContext.current.applicationContext as LocationrApp
-  val friends = remember { Friends(vault, app.live, app.settings) }
+  val friends = remember { Friends(vault, app.live, app.settings, app.monitor) }
   LaunchedEffect(friends) { friends.load() }
   return friends
 }
 
-/** Asks the relays every 15 seconds, only while the map is on the screen. */
+/** Asks the relays every 15 seconds, only while the map is on the screen. Also checks the own relay. */
 @Composable
 fun FetchWhileVisible(friends: Friends) {
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   LaunchedEffect(friends, friends.all) {
-    if (friends.all.isEmpty()) return@LaunchedEffect
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       while (true) {
         friends.fetch()
+        withContext(Dispatchers.IO) { friends.monitor.run { if (needsCheck()) check() } }
         delay(15_000)
       }
     }

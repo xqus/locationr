@@ -4,8 +4,15 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** The three requests of the relay. All of them wait for the network. */
-class Relay(private val address: String) {
+/**
+ * The requests of the relay. All of them wait for the network.
+ *
+ * @param onResult gets the milliseconds of each request, and what went wrong if it failed
+ */
+class Relay(private val address: String, private val onResult: (Long, IOException?) -> Unit = { _, _ -> }) {
+  /** @throws IOException if there is no working relay at the address */
+  fun health() = call("GET", null, "/health") { expect(HttpURLConnection.HTTP_NO_CONTENT) }
+
   /** @throws IOException if the relay did not take the message */
   fun put(mailbox: ByteArray, message: ByteArray, expiresInSeconds: Long) =
       call("PUT", mailbox) {
@@ -36,8 +43,15 @@ class Relay(private val address: String) {
 
   fun delete(mailbox: ByteArray) = call("DELETE", mailbox) { expect(HttpURLConnection.HTTP_NO_CONTENT) }
 
-  private fun <T> call(method: String, mailbox: ByteArray, talk: HttpURLConnection.() -> T): T {
-    val connection = URL(address.trimEnd('/') + "/v1/box").openConnection() as HttpURLConnection
+  private fun <T> call(
+      method: String,
+      mailbox: ByteArray?,
+      path: String = "/v1/box",
+      talk: HttpURLConnection.() -> T,
+  ): T {
+    val connection = URL(address.trimEnd('/') + path).openConnection() as HttpURLConnection
+    val start = System.nanoTime()
+    fun millis() = (System.nanoTime() - start) / 1_000_000
     return try {
       connection.requestMethod = method
       connection.connectTimeout = TIMEOUT_MILLIS
@@ -45,16 +59,19 @@ class Relay(private val address: String) {
       connection.instanceFollowRedirects = false
       connection.useCaches = false
       // In a header and not in the address, because proxies log addresses.
-      connection.setRequestProperty("Mailbox", mailbox.toBase64Url())
+      if (mailbox != null) connection.setRequestProperty("Mailbox", mailbox.toBase64Url())
       connection.setRequestProperty("User-Agent", "Locationr")
-      connection.talk()
+      connection.talk().also { onResult(millis(), null) }
+    } catch (e: IOException) {
+      onResult(millis(), e)
+      throw e
     } finally {
       connection.disconnect()
     }
   }
 
   private fun HttpURLConnection.expect(code: Int) {
-    if (responseCode != code) throw IOException("The relay answered $responseCode")
+    if (responseCode != code) throw WrongAnswerException(responseCode)
   }
 
   private companion object {
@@ -62,3 +79,5 @@ class Relay(private val address: String) {
     const val MAX_BYTES = 256
   }
 }
+
+class WrongAnswerException(val code: Int) : IOException("The relay answered $code")
