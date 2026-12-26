@@ -209,6 +209,7 @@
     <string name="saved_to_pictures">Saved in Pictures, in the Locationr folder.</string>
     <string name="share_image">Share image</string>
     <string name="card_countries">countries: %s</string>
+    <string name="card_and_more">%1$s and %2$d more</string>
     <string name="card_distance">travelled this year</string>
     <string name="card_on_foot">%s on foot</string>
 

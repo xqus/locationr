@@ -209,11 +209,18 @@ private fun cardContent(
   return CardContent(
       overline = "$year",
       number = if (isAboutCountries) "${counted.size}" else total,
-      title =
+      titles =
           if (isAboutCountries) {
-            context.getString(R.string.card_countries, counted.joinToString { geo.countries[it].name })
+            val names = counted.map { geo.countries[it].name }
+            names.indices.map { left ->
+              val shown = names.dropLast(left).joinToString()
+              context.getString(
+                  R.string.card_countries,
+                  if (left == 0) shown else context.getString(R.string.card_and_more, shown, left),
+              )
+            }
           } else {
-            context.getString(R.string.card_distance)
+            listOf(context.getString(R.string.card_distance))
           },
       footnote = context.getString(R.string.card_on_foot, foot),
       countries = countries,
