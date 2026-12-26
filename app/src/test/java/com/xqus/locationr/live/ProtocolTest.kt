@@ -97,15 +97,15 @@ class ProtocolTest {
     assertNull(Invite.parse("locationr://friend?v=1&k=%%%"))
     assertFalse(Protocol.isPublicKey(ByteArray(65).also { it[0] = 4 }))
   }
-
-  private fun identity(privateHex: String, publicBase64: String): Identity {
-    val curve =
-        AlgorithmParameters.getInstance("EC")
-            .apply { init(ECGenParameterSpec("secp256r1")) }
-            .getParameterSpec(ECParameterSpec::class.java)
-    val key = KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(BigInteger(privateHex, 16), curve))
-    return Identity(Base64.getUrlDecoder().decode(publicBase64), key.encoded)
-  }
-
-  private fun hex(text: String) = text.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }
+
+internal fun identity(privateHex: String, publicBase64: String): Identity {
+  val curve =
+      AlgorithmParameters.getInstance("EC")
+          .apply { init(ECGenParameterSpec("secp256r1")) }
+          .getParameterSpec(ECParameterSpec::class.java)
+  val key = KeyFactory.getInstance("EC").generatePrivate(ECPrivateKeySpec(BigInteger(privateHex, 16), curve))
+  return Identity(Base64.getUrlDecoder().decode(publicBase64), key.encoded)
+}
+
+internal fun hex(text: String) = text.chunked(2).map { it.toInt(16).toByte() }.toByteArray()

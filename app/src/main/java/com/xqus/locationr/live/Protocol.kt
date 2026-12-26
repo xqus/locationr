@@ -28,11 +28,14 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.math.roundToInt
 
 /**
- * What two phones agree on to share live positions, version 1. The relay's PROTOCOL.md describes
- * it. Pure JVM code, so it can be tested off the phone.
+ * What two phones agree on to share live positions. The relay's PROTOCOL.md describes it. Here are
+ * the parts that both versions use, and version 1. Version 2 is in Friendship.kt and Ratchet.kt.
+ * Pure JVM code, so it can be tested off the phone.
  */
 object Protocol {
   const val KEY_BYTES = 65
+  internal const val SHORT_KEY_BYTES = 33
+  internal const val NONCE_BYTES = 12
   const val MAX_NAME = 40
   private const val COORDINATE_BYTES = 32
 
@@ -50,15 +53,20 @@ object Protocol {
 
   /** The two directions between me and a friend. */
   fun channels(me: Identity, friend: ByteArray): Channels {
-    val agreement = KeyAgreement.getInstance("ECDH")
-    agreement.init(me.privateKey())
-    agreement.doPhase(publicKey(friend), true)
-    val secret = agreement.generateSecret()
+    val secret = agree(me, friend)
     return Channels(
         toFriend = channel(secret, me.publicKey, friend),
         fromFriend = channel(secret, friend, me.publicKey),
     )
   }
+
+  /** ECDH: the same 32 bytes for both, who each have one of the private keys. */
+  internal fun agree(me: Identity, other: ByteArray): ByteArray =
+      KeyAgreement.getInstance("ECDH").run {
+        init(me.privateKey())
+        doPhase(publicKey(other), true)
+        generateSecret()
+      }
 
   internal fun channel(secret: ByteArray, sender: ByteArray, receiver: ByteArray) =
       Channel(
@@ -73,6 +81,22 @@ object Protocol {
     val p = (curve.curve.field as ECFieldFp).p
     if (x >= p || y >= p) return false
     return y * y % p == (x * x * x + curve.curve.a * x + curve.curve.b).mod(p)
+  }
+
+  /** `02` or `03`, for even or odd `y`, then `x`. */
+  internal fun shortKey(key: ByteArray): ByteArray =
+      byteArrayOf((2 + (key[KEY_BYTES - 1].toInt() and 1)).toByte()) + key.copyOfRange(1, SHORT_KEY_BYTES)
+
+  /** The whole key of a [shortKey], or null if it is not one. */
+  internal fun longKey(short: ByteArray): ByteArray? {
+    if (short.size != SHORT_KEY_BYTES || short[0] !in 2..3) return null
+    val p = (curve.curve.field as ECFieldFp).p
+    val x = BigInteger(1, short.copyOfRange(1, SHORT_KEY_BYTES))
+    if (x >= p) return null
+    // For this curve, p mod 4 is 3, so this power is the square root if there is one.
+    val root = (x * x * x + curve.curve.a * x + curve.curve.b).modPow((p + BigInteger.ONE).shiftRight(2), p)
+    val y = if (root.testBit(0) == (short[0] == 3.toByte())) root else p - root
+    return (byteArrayOf(4) + bytes(x) + bytes(y)).takeIf(::isPublicKey)
   }
 
   private fun publicKey(bytes: ByteArray) =
@@ -90,12 +114,46 @@ object Protocol {
     return ByteArray(COORDINATE_BYTES - raw.size) + raw
   }
 
-  /** HKDF-SHA256 without a salt, for one block of 32 bytes. */
-  private fun hkdf(secret: ByteArray, info: ByteArray): ByteArray =
-      hmac(hmac(ByteArray(32), secret), info + 1)
+  internal fun hkdf(
+      secret: ByteArray,
+      info: ByteArray,
+      size: Int = 32,
+      salt: ByteArray = ByteArray(32),
+  ): ByteArray {
+    val key = hmac(salt, secret)
+    var block = ByteArray(0)
+    var result = ByteArray(0)
+    var i = 1
+    while (result.size < size) {
+      block = hmac(key, block + info + i++.toByte())
+      result += block
+    }
+    return result.copyOf(size)
+  }
 
-  private fun hmac(key: ByteArray, data: ByteArray): ByteArray =
+  internal fun hmac(key: ByteArray, data: ByteArray): ByteArray =
       Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(data)
+
+  internal fun seal(key: ByteArray, nonce: ByteArray, plain: ByteArray, aad: ByteArray): ByteArray =
+      gcm(Cipher.ENCRYPT_MODE, key, nonce, aad).doFinal(plain)
+
+  /** Null if it was sealed with another key, or changed. */
+  internal fun open(key: ByteArray, nonce: ByteArray, sealed: ByteArray, aad: ByteArray): ByteArray? =
+      try {
+        gcm(Cipher.DECRYPT_MODE, key, nonce, aad).doFinal(sealed)
+      } catch (_: GeneralSecurityException) {
+        null
+      }
+
+  private fun gcm(mode: Int, key: ByteArray, nonce: ByteArray, aad: ByteArray) =
+      Cipher.getInstance("AES/GCM/NoPadding").apply {
+        init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+        updateAAD(aad)
+      }
+
+  internal fun randomBytes(size: Int) = ByteArray(size).also(random::nextBytes)
+
+  private val random = SecureRandom()
 }
 
 /** This phone's key pair for sharing. */
@@ -121,31 +179,19 @@ class Channel(val key: ByteArray, val mailbox: ByteArray) {
   private val aad
     get() = "locationr/v1".toByteArray() + mailbox
 
-  fun seal(position: LivePosition, nonce: ByteArray = ByteArray(NONCE).also(random::nextBytes)): ByteArray =
-      nonce + cipher(Cipher.ENCRYPT_MODE, nonce).doFinal(position.encode())
+  fun seal(position: LivePosition, nonce: ByteArray = Protocol.randomBytes(Protocol.NONCE_BYTES)): ByteArray =
+      nonce + Protocol.seal(key, nonce, position.encode(), aad)
 
   /** Null if it was not written by the friend, or was changed on the way. */
   fun open(message: ByteArray): LivePosition? {
-    if (message.size != MESSAGE) return null
-    return try {
-      val plain =
-          cipher(Cipher.DECRYPT_MODE, message.copyOf(NONCE)).doFinal(message, NONCE, MESSAGE - NONCE)
-      LivePosition.decode(plain)
-    } catch (_: GeneralSecurityException) {
-      null
-    }
+    if (message.size != MESSAGE_BYTES) return null
+    val nonce = message.copyOf(Protocol.NONCE_BYTES)
+    val sealed = message.copyOfRange(Protocol.NONCE_BYTES, message.size)
+    return Protocol.open(key, nonce, sealed, aad)?.let(LivePosition::decode)
   }
 
-  private fun cipher(mode: Int, nonce: ByteArray) =
-      Cipher.getInstance("AES/GCM/NoPadding").apply {
-        init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
-        updateAAD(aad)
-      }
-
   private companion object {
-    const val NONCE = 12
-    const val MESSAGE = NONCE + LivePosition.BYTES + 16
-    val random = SecureRandom()
+    const val MESSAGE_BYTES = Protocol.NONCE_BYTES + LivePosition.BYTES + 16
   }
 }
 
