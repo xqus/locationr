@@ -633,14 +633,25 @@ class CircleTest {
   }
 
   @Test
-  fun `removing a friend from version 1 leaves nothing on the relays`() {
+  fun `removing a friend from version 1 leaves only the end on the relays`() {
     beOldFriends()
     lower.open()
     lower.move()
     lower.shareOld(higher)
     lower.remove(higher)
-    assertTrue(relays.values.all { it.boxes.isEmpty() })
-    assertTrue(lower.outbox.shares.isEmpty() && lower.outbox.state.errands.isEmpty())
+    // The request and the position are gone.
+    assertTrue(higher.server.boxes.isEmpty() && lower.server.boxes.size == 1)
+    assertTrue(lower.outbox.shares.isEmpty())
+  }
+
+  @Test
+  fun `removing a friend from version 1 who has just moved ends it on both phones`() {
+    beOldFriends()
+    lower.open()
+    higher.look()
+    lower.remove(higher)
+    higher.look()
+    assertEquals(Stage.Ended, higher.friend(lower)?.stage)
   }
 
   @Test
@@ -877,7 +888,8 @@ class CircleTest {
             a.remove(b)
             true
           } catch (_: Died) {
-            a.friend(b) == null
+            // From here on, the next unlock finishes it.
+            a.disk.errands.isNotEmpty()
           }
       a.restart()
       now += HOUR

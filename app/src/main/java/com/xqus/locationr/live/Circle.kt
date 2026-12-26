@@ -62,6 +62,10 @@ internal class Circle(
       outbox.forgetEnded(id)
     }
     // The app died while a friend was being removed.
+    for (friend in book.friends()) {
+      val bond = book.bond(friend.id) ?: continue
+      if (outbox.isEnding(bond.reading.sendingMailbox)) book.remove(friend.id)
+    }
     for (line in outbox.state.lines) {
       if (book.friends().any { it.id == line.friendId && it.stage == Stage.Friend }) continue
       if (book.bond(line.friendId)?.pending != null) continue
@@ -418,9 +422,7 @@ internal class Circle(
     val friend = book.friends().firstOrNull { it.id == friendId } ?: return
     val bond = book.bond(friendId)
     val held = outbox.shares.filter { it.friendId == friendId }.maxOfOrNull { it.heldUntil } ?: 0
-    // First the keys, so that nothing can be sent whatever happens next.
-    book.remove(friendId)
-    if (friend.isNote) return
+    if (friend.isNote) return book.remove(friendId)
     // The user has changed their mind, so what the friend asked is a question again.
     book.requests()
         .firstOrNull { it.friendId == friendId && it.isApproved && friend.stage == Stage.Asked }
@@ -430,12 +432,13 @@ internal class Circle(
     outbox.stop { it.friendId == friendId }
     if (bond != null) {
       withdraw(friend, bond)
-      if (friend.stage != Stage.Old) {
-        val theirs = Box(friend.relay, bond.reading.mailbox, bond.reading.endProof)
-        outbox.end(friendId, bond.relay, bond.reading.sendingMailbox, bond.endProof, theirs, held)
-      }
+      // Also to a friend from version 1, who may have approved the new version by now.
+      val theirs = Box(friend.relay, bond.reading.mailbox, bond.reading.endProof)
+      outbox.end(friendId, bond.relay, bond.reading.sendingMailbox, bond.endProof, theirs, held)
     }
+    // First the end and that the keys for sending are gone. If the app dies now, [open] does the rest.
     outbox.save()
+    book.remove(friendId)
   }
 
   private companion object {

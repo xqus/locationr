@@ -313,6 +313,9 @@ internal class Outbox(
     add(Errand(friendId, relay, mailbox, message, time + END_MILLIS, max(held, time + HOUR), true, theirs))
   }
 
+  /** True if the user has ended the friendship that sends there. */
+  fun isEnding(mailbox: ByteArray) = state.errands.any { it.theirs != null && it.mailbox.contentEquals(mailbox) }
+
   /** Works also while the vault is locked. */
   fun endAll() {
     stop { true }
