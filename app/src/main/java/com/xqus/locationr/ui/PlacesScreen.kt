@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.City
 import com.xqus.locationr.geo.Geo
+import com.xqus.locationr.geo.Peak
 import com.xqus.locationr.geo.Grid
 import com.xqus.locationr.geo.Shape
 import com.xqus.locationr.track.CityVisit
@@ -54,7 +55,13 @@ private enum class Scope(val label: Int) {
 }
 
 @Composable
-fun PlacesScreen(history: History, access: LocationAccess, section: Section, onSection: (Section) -> Unit) {
+fun PlacesScreen(
+    history: History,
+    access: LocationAccess,
+    section: Section,
+    onSection: (Section) -> Unit,
+    onPeak: (Peak) -> Unit,
+) {
   val here = rememberHere(history, access)
   Page {
     Segmented(Section.entries.map { it to stringResource(it.label) }, section, onSection)
@@ -66,7 +73,7 @@ fun PlacesScreen(history: History, access: LocationAccess, section: Section, onS
       when (section) {
         Section.Countries -> Countries(geo, insights)
         Section.Coverage -> Coverage(geo, insights, here)
-        Section.Mountains -> Mountains(geo, insights, here)
+        Section.Mountains -> Mountains(geo, insights, here, onPeak)
         Section.Cities -> Cities(geo, insights)
         Section.Zones -> Zones(history, insights)
       }
@@ -247,7 +254,7 @@ private fun SevenBar(geo: Geo, insights: Insights) {
 }
 
 @Composable
-private fun Mountains(geo: Geo, insights: Insights, here: Pair<Double, Double>?) {
+private fun Mountains(geo: Geo, insights: Insights, here: Pair<Double, Double>?, onPeak: (Peak) -> Unit) {
   Headline(stringResource(R.string.mountains))
   val reached = insights.peaks.entries.sortedByDescending { it.value }
   val latest = reached.firstOrNull()
@@ -272,24 +279,30 @@ private fun Mountains(geo: Geo, insights: Insights, here: Pair<Double, Double>?)
   when {
     nearest == null -> EmptyNote(stringResource(R.string.nearest_unknown))
     nearest.isEmpty() -> EmptyNote(stringResource(R.string.nearest_none))
-    else -> PeakList(geo, insights, nearest.map { it.first }) { i -> Tracks.formatDistance(nearest[i].second) }
+    else -> PeakList(geo, insights, nearest.map { it.first }, onPeak) { i -> Tracks.formatDistance(nearest[i].second) }
   }
 
   if (showsSeven(geo, insights, here)) {
     Text(stringResource(R.string.seven_mountains), style = Kit.title)
     KitCard { Column(Modifier.padding(16.dp)) { SevenBar(geo, insights) } }
-    PeakList(geo, insights, geo.peaks.indices.filter { geo.peaks[it].isOfSeven })
+    PeakList(geo, insights, geo.peaks.indices.filter { geo.peaks[it].isOfSeven }, onPeak)
   }
 
   if (reached.isNotEmpty()) {
     Text(stringResource(R.string.your_summits), style = Kit.title)
-    PeakList(geo, insights, reached.map { it.key })
+    PeakList(geo, insights, reached.map { it.key }, onPeak)
   }
   Text(stringResource(R.string.mountains_note), style = Kit.caption)
 }
 
 @Composable
-private fun PeakList(geo: Geo, insights: Insights, peaks: List<Int>, away: ((Int) -> String)? = null) = KitCard {
+private fun PeakList(
+    geo: Geo,
+    insights: Insights,
+    peaks: List<Int>,
+    onPeak: (Peak) -> Unit,
+    away: ((Int) -> String)? = null,
+) = KitCard {
   peaks.forEachIndexed { i, index ->
     if (i > 0) RowDivider()
     val peak = geo.peaks[index]
@@ -303,6 +316,7 @@ private fun PeakList(geo: Geo, insights: Insights, peaks: List<Int>, away: ((Int
         if (away == null) status else stringResource(R.string.peak_away, away(i), status),
         height(peak.height, peak.isExact),
         isReached = time != null,
+        onClick = { onPeak(peak) },
     )
   }
 }

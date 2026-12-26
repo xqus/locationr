@@ -49,6 +49,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.LocationComponentOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
@@ -288,7 +289,12 @@ fun TrackMap(
     if (!showPosition) return@LaunchedEffect
     map?.locationComponent?.run {
       activateLocationComponent(
-          LocationComponentActivationOptions.builder(context, loadedStyle).build(),
+          LocationComponentActivationOptions.builder(context, loadedStyle)
+              .locationComponentOptions(
+                  // The dot jumps. Gliding would draw the map all the time, which costs battery.
+                  LocationComponentOptions.builder(context).trackingAnimationDurationMultiplier(0f).build(),
+              )
+              .build(),
       )
       isLocationComponentEnabled = true
       renderMode = RenderMode.NORMAL

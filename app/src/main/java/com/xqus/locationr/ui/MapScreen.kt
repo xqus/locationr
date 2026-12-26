@@ -16,14 +16,11 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.Grid
+import com.xqus.locationr.geo.Peak
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.track.Hotspot
 import com.xqus.locationr.track.Hotspots
@@ -82,11 +81,13 @@ private enum class Period(val label: Int) {
   }
 }
 
+/** @param peak to be shown first, with a marker */
 @Composable
 fun MapScreen(
     history: History,
     access: LocationAccess,
     friends: Friends,
+    peak: Peak?,
     onLock: () -> Unit,
     onDeleteEverything: () -> Unit,
 ) {
@@ -130,19 +131,25 @@ fun MapScreen(
         else routes(summary ?: Summary.Empty, history)
       }
   val content =
-      remember(ofHistory, friendMarkers, focus, history.zones) {
+      remember(ofHistory, friendMarkers, focus, history.zones, peak) {
         val picked = focus?.first
+        val peakMarker = peak?.let { Marker(it.latitude, it.longitude, Marker.Kind.Peak, it.name) }
         ofHistory.copy(
             zones = history.zones.orEmpty(),
-            markers = ofHistory.markers + friendMarkers,
-            fit = if (picked == null) ofHistory.fit else listOf(picked.latitude to picked.longitude),
+            markers = ofHistory.markers - setOfNotNull(peakMarker) + friendMarkers + listOfNotNull(peakMarker),
+            fit =
+                when {
+                  picked != null -> listOf(picked.latitude to picked.longitude)
+                  peak != null -> around(peak)
+                  else -> ofHistory.fit
+                },
         )
       }
   Box(Modifier.fillMaxSize()) {
     TrackMap(
         content = content,
-        ready = if (showsHotspots) hotspots != null else summary != null,
-        insets = MapInsets(top = 160.dp, bottom = 260.dp, side = 64.dp),
+        ready = peak != null || if (showsHotspots) hotspots != null else summary != null,
+        insets = MapInsets(top = 160.dp, bottom = 260.dp, side = 96.dp),
         modifier = Modifier.fillMaxSize(),
         fitKey = showsHotspots to focus?.second,
         showPosition = access.isGranted,
@@ -158,7 +165,7 @@ fun MapScreen(
           Box(Modifier.align(Alignment.CenterStart)) { ModeButton(access) }
           Box(Modifier.align(Alignment.Center)) { PeriodButton(period) { period = it } }
           Box(Modifier.align(Alignment.CenterEnd)) {
-            HotspotsSwitch(showsHotspots) { showsHotspots = it }
+            HotspotsButton(showsHotspots) { showsHotspots = it }
           }
         }
         if (mapFailed) FloatingCard { Text(stringResource(R.string.map_failed), style = Kit.body) }
@@ -232,6 +239,13 @@ private fun aroundTheTop(squares: List<Hotspot>): List<Pair<Double, Double>> {
   val north = 0.007
   val east = north / cos(Math.toRadians(top.first))
   return near + listOf(top.first - north to top.second - east, top.first + north to top.second + east)
+}
+
+/** Enough of the land around a peak to see where it is. */
+private fun around(peak: Peak): List<Pair<Double, Double>> {
+  val north = 0.015
+  val east = north / cos(Math.toRadians(peak.latitude))
+  return listOf(peak.latitude - north to peak.longitude - east, peak.latitude + north to peak.longitude + east)
 }
 
 private fun routes(summary: Summary, history: History): MapContent {
@@ -327,37 +341,22 @@ private fun PeriodButton(selected: Period, onSelect: (Period) -> Unit) {
 
 /** Off shows the routes, on shows where the time was spent. */
 @Composable
-private fun HotspotsSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
-  val label = stringResource(R.string.show_hotspots)
+private fun HotspotsButton(isOn: Boolean, onChange: (Boolean) -> Unit) {
   Surface(
-      Modifier.semantics { contentDescription = label }.toggleable(isOn, role = Role.Switch, onValueChange = onChange),
+      isOn,
+      onChange,
+      Modifier.size(48.dp).semantics { role = Role.Switch },
       shape = CircleShape,
-      color = Kit.surfaceRaised,
-      border = BorderStroke(1.dp, Kit.line),
+      color = if (isOn) Kit.summitSoft else Kit.surfaceRaised,
+      border = BorderStroke(1.dp, if (isOn) Kit.summitInk else Kit.line),
       shadowElevation = 4.dp,
   ) {
-    Row(
-        Modifier.height(48.dp).padding(horizontal = 12.dp),
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterVertically,
-    ) {
+    Box(contentAlignment = Alignment.Center) {
       Icon(
           painterResource(if (isOn) R.drawable.ic_hotspots_on else R.drawable.ic_hotspots),
-          null,
+          stringResource(R.string.show_hotspots),
           Modifier.size(24.dp),
           Color.Unspecified,
-      )
-      Switch(
-          isOn,
-          onCheckedChange = null,
-          colors =
-              SwitchDefaults.colors(
-                  checkedThumbColor = Kit.surfaceRaised,
-                  checkedTrackColor = Kit.trail,
-                  uncheckedThumbColor = Kit.lineStrong,
-                  uncheckedTrackColor = Kit.surfaceSunken,
-                  uncheckedBorderColor = Kit.lineStrong,
-              ),
       )
     }
   }

@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.xqus.locationr.R
+import com.xqus.locationr.geo.Peak
 import com.xqus.locationr.vault.Vault
 
 private enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val label: Int) {
@@ -53,21 +54,33 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
   val friends = rememberFriends(vault)
   var tab by remember { mutableStateOf(Tab.Map) }
   var section by remember { mutableStateOf(Section.Countries) }
-  BackHandler(tab != Tab.Map) { tab = Tab.Map }
+  /** Picked in the list of mountains, until the user goes elsewhere. */
+  var peak by remember { mutableStateOf<Peak?>(null) }
+  BackHandler(tab != Tab.Map || peak != null) {
+    // From a peak back to the list it was picked in.
+    tab = if (peak != null) Tab.Places else Tab.Map
+    peak = null
+  }
 
   Box(Modifier.fillMaxSize().background(Kit.surface)) {
     when (tab) {
-      Tab.Map -> MapScreen(history, access, friends, onLock, onDeleteEverything)
+      Tab.Map -> MapScreen(history, access, friends, peak, onLock, onDeleteEverything)
       Tab.Timeline -> TimelineScreen(history)
-      Tab.Places -> PlacesScreen(history, access, section) { section = it }
+      Tab.Places -> PlacesScreen(history, access, section, onSection = { section = it }) {
+            peak = it
+            tab = Tab.Map
+          }
       Tab.Scan -> ScanScreen(history, vault, access) { tab = Tab.Timeline }
-      Tab.Share -> 
+      Tab.Share ->
           ShareScreen(history) {
             section = Section.Zones
             tab = Tab.Places
           }
     }
-    BottomNav(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
+    BottomNav(tab, Modifier.align(Alignment.BottomCenter)) {
+      peak = null
+      tab = it
+    }
   }
 }
 
