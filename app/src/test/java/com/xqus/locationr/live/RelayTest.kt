@@ -45,6 +45,15 @@ class RelayTest {
   }
 
   @Test
+  fun `knows a relay however its address is written`() {
+    assertTrue(Relay.isSame("https://relay.example/", "https://relay.example"))
+    assertTrue(Relay.isSame("https://Relay.example:443", "https://relay.example"))
+    assertFalse(Relay.isSame("https://relay.example/a", "https://relay.example/b"))
+    assertFalse(Relay.isSame("https://relay.example:8443", "https://relay.example"))
+    assertFalse(Relay.isSame("", "https://relay.example"))
+  }
+
+  @Test
   fun `names the problem`() {
     assertEquals(RelayProblem.UnknownAddress, RelayProblem.of(UnknownHostException(), true))
     assertEquals(RelayProblem.Offline, RelayProblem.of(UnknownHostException(), false))

@@ -55,6 +55,7 @@ class ShareStore(context: Context) {
                     it.getLong("at"),
                 )
               },
+          hasNews = entry.optBoolean("news"),
           // Versions before 0.9.0 did not store it.
           heldUntil = entry.optLong("held", entry.getLong("until")),
       )
@@ -75,6 +76,7 @@ class ShareStore(context: Context) {
               .put("until", share.until)
               .put("once", share.isOnce)
               .put("stopped", share.isStopped)
+              .put("news", share.hasNews)
               .put("held", share.heldUntil)
               .put("sent", share.sent?.let(::json)),
       )

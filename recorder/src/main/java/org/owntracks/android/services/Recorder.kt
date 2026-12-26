@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationManager
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Duration
@@ -54,6 +56,15 @@ object Recorder {
   val notice = MutableStateFlow<RecorderNotice?>(null)
 
   @Volatile internal var nextFixStartsNewTrack = false
+
+  @Volatile internal var isServiceRunning = false
+
+  /** True if a movement would be noticed now. */
+  fun isWatching(context: Context): Boolean =
+      recording.value &&
+          isServiceRunning &&
+          context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION) &&
+          LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java))
 
   /** Must run in Application.onCreate, before Android can restart the service. */
   fun init(context: Context, sink: LocationSink) {

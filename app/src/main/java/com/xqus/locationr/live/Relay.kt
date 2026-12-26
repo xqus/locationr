@@ -2,6 +2,7 @@ package com.xqus.locationr.live
 
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.MalformedURLException
 import java.net.URL
 
 /**
@@ -76,7 +77,19 @@ class Relay(private val address: String, private val onResult: (Long, IOExceptio
     if (responseCode != code) throw WrongAnswerException(responseCode)
   }
 
-  private companion object {
+  companion object {
+    /** The same relay can be written in several ways, such as with a slash at the end. */
+    fun isSame(a: String, b: String) = plain(a) == plain(b)
+
+    private fun plain(address: String): String =
+        try {
+          val url = URL(address)
+          val port = if (url.port == url.defaultPort) -1 else url.port
+          URL(url.protocol.lowercase(), url.host.lowercase(), port, url.path.trimEnd('/')).toString()
+        } catch (_: MalformedURLException) {
+          address
+        }
+
     const val TIMEOUT_MILLIS = 10_000
     const val MAX_BYTES = 256
   }

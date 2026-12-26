@@ -202,6 +202,8 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
   private inner class RelayPost : Outbox.Post {
     override fun isOnline() = monitor.isOnline()
 
+    override fun isWatching() = Recorder.isWatching(context)
+
     override fun put(share: Share, position: LivePosition, seconds: Long) = talk {
       monitor.relay(share.relay).put(share.channel.mailbox, share.channel.seal(position), seconds)
       monitor.onSent(share.relay)

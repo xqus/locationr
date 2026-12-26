@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.xqus.locationr.R
+import com.xqus.locationr.live.Relay
 import com.xqus.locationr.live.RelayProblem
 import com.xqus.locationr.live.RelayStats
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun relayStats(friends: Friends): RelayStats? {
   val stats by friends.monitor.stats.collectAsStateWithLifecycle()
-  return stats?.takeIf { it.address == friends.settings.relay }
+  return stats?.takeIf { Relay.isSame(it.address, friends.settings.relay) }
 }
 
 /** "Connected", "Not connected" or "Checking". */

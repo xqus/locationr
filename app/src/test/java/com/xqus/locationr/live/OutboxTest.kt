@@ -16,6 +16,7 @@ class OutboxTest {
   private val start = now
   private var isOnline = true
   private var isRelayUp = true
+  private var isWatching = true
   private val puts = mutableListOf<Triple<Long, String, LivePosition>>()
   private val deletes = mutableListOf<String>()
   private var tries = 0
@@ -24,6 +25,8 @@ class OutboxTest {
   private val post =
       object : Outbox.Post {
         override fun isOnline() = isOnline
+
+        override fun isWatching() = isWatching
 
         override fun put(share: Share, position: LivePosition, seconds: Long): Boolean {
           tries++
@@ -91,6 +94,44 @@ class OutboxTest {
     pass(HOUR, fixEvery = 5 * SECOND) { (it - start) / 1000.0 * 5 / 3.6 }
     assertTrue("${puts.size}", puts.size in 55..61)
     assertTrue(puts.zipWithNext { a, b -> b.first - a.first }.all { it >= MINUTE })
+  }
+
+  @Test
+  fun `a late alarm does not hold back a phone that moves`() {
+    begin(share("A"))
+    // As in LiveSharing, the alarm is set once and is not asked for again.
+    val plannedAt = outbox.nextAt()
+    repeat(10) { i ->
+      now += MINUTE
+      if (outbox.offer(fix(80.0 * (i + 1)), minOf(plannedAt!!, now - 30 * SECOND))) outbox.work()
+    }
+    assertEquals(11, puts.size)
+  }
+
+  @Test
+  fun `friends who started at different times are soon sent to together`() {
+    begin(share("A"))
+    for (friend in listOf("B", "C", "D", "E")) {
+      pass(3 * MINUTE)
+      outbox.start(share(friend))
+      outbox.work()
+    }
+    pass(HOUR)
+    wakeups = 0
+    pass(HOUR)
+    assertEquals(4, wakeups)
+  }
+
+  @Test
+  fun `says nothing while the phone could not notice that it moves`() {
+    begin(share("A"))
+    isWatching = false
+    pass(HOUR)
+    assertEquals(1, puts.size)
+    assertTrue("$wakeups", wakeups <= 4)
+    isWatching = true
+    pass(15 * MINUTE)
+    assertEquals(2, puts.size)
   }
 
   @Test
@@ -246,6 +287,19 @@ class OutboxTest {
     restarted.work()
     assertEquals(2, puts.size)
     assertTrue(puts.last().third.isRepeat)
+  }
+
+  @Test
+  fun `a new end is told at once, also after a restart while still`() {
+    begin(share("A", until = now + HOUR))
+    now += 40 * MINUTE
+    val restarted = Outbox(post) { now }
+    restarted.restore(outbox.shares)
+    restarted.extend("A", now + 4 * HOUR)
+    restarted.work()
+    assertEquals(now + 4 * HOUR, puts.last().third.endsAt)
+    assertTrue(puts.last().third.isRepeat)
+    assertEquals(now + 15 * MINUTE, restarted.nextAt())
   }
 
   @Test

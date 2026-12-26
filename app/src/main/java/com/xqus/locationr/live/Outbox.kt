@@ -29,6 +29,10 @@ data class Share(
     /** The user has stopped it, but the relay has not been told yet. */
     val isStopped: Boolean = false,
     val sent: Sent? = null,
+    /** Something else than the position is new, which the friend should know at once. */
+    val hasNews: Boolean = false,
+    /** When a repeat was left out, because the phone could not know that it is still there. */
+    val skippedAt: Long = 0,
     /** Until when the relay may hold a message, also one that it did not confirm. */
     val heldUntil: Long = 0,
     /** Requests in a row that failed, and when the last one did. */
@@ -48,11 +52,20 @@ data class Share(
           isStopped -> 0
           sent == null -> if (newest == null) return null else 0
           isOnce -> return null
+          hasNews -> 0
           newest != null && hasMoved(sent.fix, newest) -> sent.at + LEAST_MILLIS
-          else -> sent.at + REPEAT_MILLIS
+          else -> max(sent.at, skippedAt) + REPEAT_MILLIS
         }
     return if (failures == 0) wanted else max(wanted, failedAt + pause(failures))
   }
+
+  /** True if there is nothing to tell but that the phone is still there. */
+  internal fun isRepeat(newest: Fix?) =
+      isLive && sent != null && !hasNews && (newest == null || !hasMoved(sent.fix, newest))
+
+  /** True if a repeat is due so soon that it should not wake the phone once more. */
+  internal fun canJoin(newest: Fix?, now: Long) =
+      failures == 0 && isRepeat(newest) && checkNotNull(dueAt(newest)) <= now + JOIN_MILLIS
 
   companion object {
     const val OPEN_ENDED = Long.MAX_VALUE
@@ -65,9 +78,11 @@ data class Share(
     const val LEAST_MILLIS = 60_000L
     /** and after this long also if the phone lies still. */
     const val REPEAT_MILLIS = 15 * 60_000L
+    /** Repeats that are due within this time are sent together. */
+    const val JOIN_MILLIS = 7 * 60_000L
 
     /** Compared with what the friend has, and not with the last fix, so that slow movement adds up. */
-    private fun hasMoved(from: Fix, to: Fix): Boolean {
+    internal fun hasMoved(from: Fix, to: Fix): Boolean {
       val noise = if (to.accuracyMeters.isNaN()) 0.0 else to.accuracyMeters.toDouble()
       return distanceMeters(from.latitude, from.longitude, to.latitude, to.longitude) >= max(LEAST_METERS, noise)
     }
@@ -85,6 +100,9 @@ class Outbox(private val post: Post, private val now: () -> Long) {
   /** The requests. They wait for the network and return false if they failed. */
   interface Post {
     fun isOnline(): Boolean
+
+    /** True if the phone would notice that it moves. */
+    fun isWatching(): Boolean
 
     fun put(share: Share, position: LivePosition, seconds: Long): Boolean
 
@@ -118,19 +136,19 @@ class Outbox(private val post: Post, private val now: () -> Long) {
 
   /** Changes the end of what is shared now, and tells the friend. */
   fun extend(friendId: String, until: Long) = edit {
-    if (it.friendId == friendId && it.isLive) it.copy(until = until, sent = null, failures = 0) else it
+    if (it.friendId == friendId && it.isLive) it.copy(until = until, hasNews = true, failures = 0) else it
   }
 
   fun stop(which: (Share) -> Boolean) = edit {
     if (which(it) && !it.isStopped) it.copy(isStopped = true, failures = 0) else it
   }
 
-  /** True if this makes a request due earlier than [plannedAt]. */
+  /** True if this makes a request due earlier than [plannedAt], or if the alarm for one is late. */
   fun offer(fix: Fix, plannedAt: Long?): Boolean {
     if (fix.measuredAt < (newest?.measuredAt ?: Long.MIN_VALUE)) return false
     newest = fix
     val due = nextAt() ?: return false
-    return due < (plannedAt ?: Long.MAX_VALUE)
+    return due <= now() || due < (plannedAt ?: Long.MAX_VALUE)
   }
 
   /** The network is back, so what failed can soon be tried again. */
@@ -140,10 +158,17 @@ class Outbox(private val post: Post, private val now: () -> Long) {
   fun work() {
     val time = now()
     shares = shares.filterNot { it.isOver(time) }
-    val due = shares.filter { share -> share.dueAt(newest)?.let { it <= time } == true }
+    if (!post.isWatching()) {
+      edit { if (it.isRepeat(newest) && it.isDue(time)) it.copy(skippedAt = time) else it }
+    }
+    val due = shares.filter { it.isDue(time) }
     isOffline = due.isNotEmpty() && !post.isOnline()
-    if (!isOffline) due.forEach(::request)
+    if (isOffline || due.isEmpty()) return
+    val joining = if (post.isWatching()) shares.filter { it !in due && it.canJoin(newest, time) } else emptyList()
+    (due + joining).forEach(::request)
   }
+
+  private fun Share.isDue(time: Long) = dueAt(newest)?.let { it <= time } == true
 
   /** When [work] has something to send, or null. While offline, a rare look is enough. */
   fun nextAt(): Long? {
@@ -187,11 +212,11 @@ class Outbox(private val post: Post, private val now: () -> Long) {
             fix.measuredAt,
             time,
             held,
-            isRepeat = fix == sent?.fix,
+            isRepeat = sent != null && !Share.hasMoved(sent.fix, fix) && post.isWatching(),
             isOpenEnded = until == Share.OPEN_ENDED,
             isOnce = isOnce,
         )
-    return copy(until = ends, sent = Sent(fix, time), heldUntil = held, failures = 0) to position
+    return copy(until = ends, sent = Sent(fix, time), hasNews = false, heldUntil = held, failures = 0) to position
   }
 
   private companion object {

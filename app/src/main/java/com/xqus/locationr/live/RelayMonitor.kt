@@ -136,7 +136,7 @@ class RelayMonitor(context: Context, private val settings: Settings) {
   fun needsCheck(): Boolean {
     val address = settings.relay
     if (address.isEmpty()) return false
-    val current = _stats.value?.takeIf { it.address == address } ?: return true
+    val current = _stats.value?.takeIf { Relay.isSame(it.address, address) } ?: return true
     val wait = if (current.isConnected) MINUTE else SOON
     return System.currentTimeMillis() - current.checkedAt >= wait
   }
@@ -150,8 +150,8 @@ class RelayMonitor(context: Context, private val settings: Settings) {
 
   @Synchronized
   private fun change(address: String, edit: (RelayStats) -> RelayStats) {
-    if (address.isEmpty() || address != settings.relay) return
-    val current = _stats.value?.takeIf { it.address == address } ?: RelayStats(address, System.currentTimeMillis())
+    if (address.isEmpty() || !Relay.isSame(address, settings.relay)) return
+    val current = _stats.value?.takeIf { Relay.isSame(it.address, address) } ?: RelayStats(address, System.currentTimeMillis())
     _stats.value = edit(current)
     // The numbers change with every request, and storing them each time would cost battery.
     if (System.currentTimeMillis() - savedAt >= MINUTE) save()

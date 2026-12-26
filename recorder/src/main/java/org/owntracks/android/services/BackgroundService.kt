@@ -51,6 +51,7 @@ class BackgroundService : LifecycleService() {
 
   override fun onCreate() {
     super.onCreate()
+    Recorder.isServiceRunning = true
     locationProviderClient = AospLocationProviderClient(applicationContext)
     locationThread.start()
     lifecycleScope.launch {
@@ -65,6 +66,7 @@ class BackgroundService : LifecycleService() {
   }
 
   override fun onDestroy() {
+    Recorder.isServiceRunning = false
     locationProviderClient.removeLocationUpdates(callback)
     locationThread.quitSafely()
     stopForeground(STOP_FOREGROUND_REMOVE)

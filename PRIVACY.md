@@ -31,7 +31,7 @@ Your history stays on the phone until you delete it. You can delete all of it in
 
 Live sharing is off until you start it for a friend whose code you have scanned. You turn it on and off for each friend, and choose one hour, four hours, until midnight or until you stop it. You can also send your position just once, and the friend can see it for one hour. You can stop sharing at any time. Pausing recording also stops it.
 
-While you share, the app sends your newest position, its accuracy and time, and when sharing ends. It does this after you have moved about 50 meters or after about 15 minutes, and at most once a minute. It never sends your earlier routes or places. The position is encrypted on your phone, and only that friend's phone can read it. The app shows friends' positions but does not store them.
+While you share, the app sends your newest position, its accuracy and time, and when sharing ends. It does this after you have moved about 50 meters, and otherwise about every 15 minutes, but at most once a minute. It never sends your earlier routes or places. The position is encrypted on your phone, and only that friend's phone can read it. The app shows friends' positions but does not store them.
 
 Positions pass through a relay. The app has none built in: you enter an address, or use the relay of a friend whose code you scan. The relay can't read the positions. Our relay software keeps only the newest message from each sender, in memory, until sharing ends and for at most 24 hours.
 
