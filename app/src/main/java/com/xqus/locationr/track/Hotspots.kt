@@ -3,6 +3,7 @@ package com.xqus.locationr.track
 import com.xqus.locationr.geo.Geo
 import com.xqus.locationr.geo.Grid
 import com.xqus.locationr.vault.TrackPoint
+import com.xqus.locationr.vault.Zone
 
 class Hotspot(val cell: Long, val millis: Long) {
   /** 1 to 4, for the shades of the map. */
@@ -26,7 +27,13 @@ class Hotspots(val squares: List<Hotspot>, val areas: List<Pair<String, Long>>) 
      *   position that holds at [from] can be from hours before
      * @param now when the recorder is running, the time until which the last position holds
      */
-    fun of(points: List<TrackPoint>, geo: Geo, now: Long?, from: Long = Long.MIN_VALUE): Hotspots {
+    fun of(
+        points: List<TrackPoint>,
+        geo: Geo,
+        now: Long?,
+        from: Long = Long.MIN_VALUE,
+        zones: List<Zone> = emptyList(),
+    ): Hotspots {
       val time = HashMap<Long, Long>()
       points.forEachIndexed { i, point ->
         val next = points.getOrNull(i + 1)
@@ -42,7 +49,11 @@ class Hotspots(val squares: List<Hotspot>, val areas: List<Pair<String, Long>>) 
       val squares = time.filterValues { it >= LEAST_MILLIS }.map { (cell, millis) -> Hotspot(cell, millis) }
       val areas =
           squares
-              .groupBy { geo.nameOf(Grid.centerLatitude(it.cell), Grid.centerLongitude(it.cell)) }
+              .groupBy {
+                val latitude = Grid.centerLatitude(it.cell)
+                val longitude = Grid.centerLongitude(it.cell)
+                zones.at(latitude, longitude)?.name ?: geo.nameOf(latitude, longitude)
+              }
               .mapNotNull { (name, inArea) -> name?.let { it to inArea.sumOf(Hotspot::millis) } }
               .sortedByDescending { it.second }
       return Hotspots(squares, areas)

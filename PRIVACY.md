@@ -9,15 +9,16 @@ Locationr is an Android app made by Audun Larsen. It keeps a record of where you
 - **Location:** your precise position and the time, also when the app is closed or not in use. The app uses this for your travel history, routes, visited places and coverage, and for live sharing if you turn it on. You can pause recording, or take back the permission in Android's settings.
 - **Scanned posts:** the code of a Stolpejakten post, the number if you type it, the time and where you stood. The camera is used only to read codes, and no picture is kept.
 - **Friends:** the name you give each friend, their public key and the address of their relay, which is a small server that passes on live positions.
+- **Zones:** the name, place and size of each zone you make, and whether it is private.
 - **Settings,** such as the recording mode, your relay's address, another map server, and the name you show to friends.
 - **Relay numbers:** how many live positions your phone has sent and received through your relay, how many requests it answered, and when it last answered. They hold no positions or names, are not encrypted, and are not sent anywhere.
 
-Your history, scanned posts and friends are encrypted. They can be opened only after you unlock the app with your fingerprint, face or phone PIN. While you share, the app also keeps what it needs to send your position when it is locked. That is encrypted too, but does not need an unlock. The settings are not encrypted. Nothing the app stores is included in Android's backups.
+Your history, scanned posts, friends and zones are encrypted. They can be opened only after you unlock the app with your fingerprint, face or phone PIN. While you share, the app also keeps what it needs to send your position when it is locked. That is encrypted too, but does not need an unlock. The settings are not encrypted. Nothing the app stores is included in Android's backups.
 
 ## What leaves your phone
 
 - **Map requests:** when the map is open, the app loads it from OpenFreeMap. OpenFreeMap receives your IP address and which area you look at, which can be close to where you are. It says that its normal access logs leave out both, that error logs can include both for up to 7 days, and that logs from security incidents can hold IP addresses for up to 30 days. If you choose another map server, that server receives these requests instead. See [OpenFreeMap's privacy policy](https://openfreemap.org/privacy/).
-- **Share cards:** a card is a picture that you make. It is saved in your phone's Pictures folder without encryption, and goes elsewhere only if you share it, or if another app backs up your pictures.
+- **Share cards:** a card is a picture that you make. It is saved in your phone's Pictures folder without encryption, and goes elsewhere only if you share it, or if another app backs up your pictures. Nothing recorded in a zone you marked as private is added to a card.
 - **Live sharing:** only if you add friends and use it. See below.
 
 We do not sell your data.

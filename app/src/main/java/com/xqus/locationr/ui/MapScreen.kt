@@ -114,13 +114,13 @@ fun MapScreen(
         }
   }
   val hotspots by
-      produceState<Hotspots?>(null, history.points, history.isRead, history.geo, period, showsHotspots) {
+      produceState<Hotspots?>(null, history.points, history.isRead, history.geo, history.zones, period, showsHotspots) {
         val geo = history.geo
         if (!showsHotspots || !history.isRead || geo == null) return@produceState
         value =
             withContext(Dispatchers.Default) {
               val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
-              Hotspots.of(history.points, geo, now, from = period.startMillis())
+              Hotspots.of(history.points, geo, now, from = period.startMillis(), zones = history.zones.orEmpty())
             }
       }
   val insights = history.insights
@@ -130,9 +130,10 @@ fun MapScreen(
         else routes(summary ?: Summary.Empty, history)
       }
   val content =
-      remember(ofHistory, friendMarkers, focus) {
+      remember(ofHistory, friendMarkers, focus, history.zones) {
         val picked = focus?.first
         ofHistory.copy(
+            zones = history.zones.orEmpty(),
             markers = ofHistory.markers + friendMarkers,
             fit = if (picked == null) ofHistory.fit else listOf(picked.latitude to picked.longitude),
         )

@@ -194,6 +194,41 @@ class Vault(private val context: Context) {
     db.writableDatabase.delete("friends", "id = ?", arrayOf(friend.id))
   }
 
+  @Synchronized
+  fun zones(): List<Zone> {
+    val master = masterKey ?: return emptyList()
+    return db.readableDatabase
+        .rawQuery("SELECT id, data FROM zones", null)
+        .use { cursor ->
+          buildList {
+            while (cursor.moveToNext()) {
+              val id = cursor.getString(0)
+              add(Zone.decode(id, Envelope.open(master, cursor.getBlob(1), "zone $id")))
+            }
+          }
+        }
+        .sortedBy { it.name.lowercase() }
+  }
+
+  /** Adds a zone, or replaces the one with the same id. */
+  @Synchronized
+  fun saveZone(zone: Zone) {
+    val master = checkNotNull(masterKey) { "The vault is locked" }
+    db.writableDatabase.replaceOrThrow(
+        "zones",
+        null,
+        ContentValues().apply {
+          put("id", zone.id)
+          put("data", Envelope.seal(master, zone.encode(), "zone " + zone.id))
+        },
+    )
+  }
+
+  @Synchronized
+  fun removeZone(zone: Zone) {
+    db.writableDatabase.delete("zones", "id = ?", arrayOf(zone.id))
+  }
+
   /** Deletes the history and its keys. This cannot be undone. */
   @Synchronized
   fun destroy() {
@@ -254,7 +289,7 @@ class Vault(private val context: Context) {
         if (it.moveToFirst()) it.getBlob(0) else null
       }
 
-  private class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, 3) {
+  private class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, 4) {
     init {
       setWriteAheadLoggingEnabled(true)
     }
@@ -269,11 +304,13 @@ class Vault(private val context: Context) {
       )
       createPosts(db)
       createFriends(db)
+      createZones(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
       if (oldVersion < 2) createPosts(db)
       if (oldVersion < 3) createFriends(db)
+      if (oldVersion < 4) createZones(db)
     }
 
     private fun createPosts(db: SQLiteDatabase) =
@@ -283,6 +320,9 @@ class Vault(private val context: Context) {
 
     private fun createFriends(db: SQLiteDatabase) =
         db.execSQL("CREATE TABLE friends (id TEXT PRIMARY KEY, data BLOB NOT NULL)")
+
+    private fun createZones(db: SQLiteDatabase) =
+        db.execSQL("CREATE TABLE zones (id TEXT PRIMARY KEY, data BLOB NOT NULL)")
 
     companion object {
       const val NAME = "history.db"

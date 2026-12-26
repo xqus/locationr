@@ -15,6 +15,7 @@ import com.xqus.locationr.track.Insights
 import com.xqus.locationr.vault.Post
 import com.xqus.locationr.vault.TrackPoint
 import com.xqus.locationr.vault.Vault
+import com.xqus.locationr.vault.Zone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
@@ -23,12 +24,16 @@ import org.owntracks.android.services.Recorder
 
 /** The opened history. It lives only as long as the app is unlocked. */
 @Stable
-class History {
+class History(private val vault: Vault) {
   var points by mutableStateOf(emptyList<TrackPoint>())
     internal set
 
   var posts by mutableStateOf(emptyList<Post>())
     internal set
+
+  /** Null until read, so that nobody takes "not read yet" for "nothing is private". */
+  var zones by mutableStateOf<List<Zone>?>(null)
+    private set
 
   /** True once the stored positions have been read. */
   var isRead by mutableStateOf(false)
@@ -40,13 +45,28 @@ class History {
   /** Null until worked out for the first time, then at most half a minute behind. */
   var insights by mutableStateOf<Insights?>(null)
     internal set
+
+  internal suspend fun loadZones() {
+    zones = withContext(Dispatchers.IO) { vault.zones() }
+  }
+
+  suspend fun saveZone(zone: Zone) {
+    withContext(Dispatchers.IO) { vault.saveZone(zone) }
+    loadZones()
+  }
+
+  suspend fun removeZone(zone: Zone) {
+    withContext(Dispatchers.IO) { vault.removeZone(zone) }
+    loadZones()
+  }
 }
 
 @Composable
 fun rememberHistory(vault: Vault): History {
   val context = LocalContext.current.applicationContext
-  val history = remember { History() }
+  val history = remember { History(vault) }
   LaunchedEffect(vault) {
+    history.loadZones()
     var last = 0L
     vault.changes.collect {
       val (added, id) = withContext(Dispatchers.IO) { vault.read(last) }

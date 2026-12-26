@@ -27,7 +27,13 @@ import com.xqus.locationr.track.Hotspot
 import com.xqus.locationr.track.Leg
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.Travel
+import com.xqus.locationr.vault.Zone
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.log2
+import kotlin.math.pow
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -80,9 +86,15 @@ private const val STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 private const val TRACK_SOURCE = "tracks"
 private const val SQUARE_SOURCE = "squares"
 private const val MARKER_SOURCE = "markers"
+private const val ZONE_SOURCE = "zones"
+private const val ZONE_NAME_SOURCE = "zone-names"
+
+/** Half of what is seen around the middle, so that the circle fits on a small phone. */
+private const val FOCUS_DP = 100.0
 
 /** What to draw, from bottom to top. */
 data class MapContent(
+    val zones: List<Zone> = emptyList(),
     val squares: List<Hotspot> = emptyList(),
     val legs: List<Leg> = emptyList(),
     val markers: List<Marker> = emptyList(),
@@ -99,6 +111,24 @@ data class Marker(val latitude: Double, val longitude: Double, val kind: Kind, v
   }
 }
 
+/** Where to put the middle of the map, and how much should be seen around it. */
+data class MapFocus(val latitude: Double, val longitude: Double, val radiusMeters: Int)
+
+/** Where the middle of the map is. */
+data class MapCenter(val latitude: Double, val longitude: Double, val zoom: Double) {
+  /** False before the map has told. */
+  val isKnown
+    get() = zoom > 0
+
+  /** How large something is on the screen. */
+  fun dpFor(meters: Int): Double = if (isKnown) meters / metersPerDp(latitude, zoom) else 0.0
+}
+
+/** The world is 512 dp wide at zoom 0. */
+private fun metersPerDp(latitude: Double, zoom: Double) = EQUATOR_METERS * cos(Math.toRadians(latitude)) / 512 / 2.0.pow(zoom)
+
+private const val EQUATOR_METERS = 40_075_016.686
+
 /** The part of the map that nothing covers. */
 data class MapInsets(val top: Dp, val bottom: Dp, val side: Dp)
 
@@ -107,6 +137,9 @@ data class MapInsets(val top: Dp, val bottom: Dp, val side: Dp)
  * @param ready true once the content is complete, so the view can fit it
  * @param followRequest increase to center on the user
  * @param isInteractive false for a picture inside a scrolling page
+ * @param focus moves the map whenever it changes, instead of fitting it to the content
+ * @param isClipped the map has round corners or scrolls with the page around it
+ * @param onView gets the middle of the map whenever it moves, once [focus] is in place
  */
 @SuppressLint("MissingPermission")
 @Composable
@@ -119,11 +152,15 @@ fun TrackMap(
     showPosition: Boolean = false,
     followRequest: Int = 0,
     isInteractive: Boolean = true,
+    focus: MapFocus? = null,
+    isClipped: Boolean = !isInteractive,
+    onView: ((MapCenter) -> Unit)? = null,
     onFailed: (Boolean) -> Unit = {},
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
   val currentOnFailed by rememberUpdatedState(onFailed)
+  val currentOnView by rememberUpdatedState(onView)
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
   var style by remember { mutableStateOf<Style?>(null) }
   var fitted by remember { mutableStateOf<Any?>(null) }
@@ -135,7 +172,7 @@ fun TrackMap(
   val view = remember {
     (context.applicationContext as LocationrApp).mapReady
     // A texture can be clipped and scrolled with the page around it. It is slower, so only there.
-    MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(!isInteractive)).apply {
+    MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(isClipped)).apply {
       onCreate(null)
       // Android would darken the whole map while it has keyboard focus.
       defaultFocusHighlightEnabled = false
@@ -184,6 +221,8 @@ fun TrackMap(
 
   LaunchedEffect(style, content) {
     val loadedStyle = style ?: return@LaunchedEffect
+    loadedStyle.getSourceAs<GeoJsonSource>(ZONE_SOURCE)?.setGeoJson(circles(content.zones))
+    loadedStyle.getSourceAs<GeoJsonSource>(ZONE_NAME_SOURCE)?.setGeoJson(names(content.zones))
     loadedStyle.getSourceAs<GeoJsonSource>(TRACK_SOURCE)?.setGeoJson(Tracks.toGeoJson(content.legs))
     loadedStyle.getSourceAs<GeoJsonSource>(SQUARE_SOURCE)?.setGeoJson(squares(content.squares))
     loadedStyle.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(markers(content.markers))
@@ -199,6 +238,24 @@ fun TrackMap(
       isLocationComponentEnabled = true
       renderMode = RenderMode.NORMAL
     }
+  }
+
+  LaunchedEffect(map, focus) {
+    val loadedMap = map ?: return@LaunchedEffect
+    if (focus == null) return@LaunchedEffect
+    val zoom = log2(EQUATOR_METERS * cos(Math.toRadians(focus.latitude)) / 512 / (focus.radiusMeters / FOCUS_DP))
+    loadedMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(focus.latitude, focus.longitude), zoom))
+  }
+  // After the effect above, so that it does not tell about the place where every map starts.
+  DisposableEffect(map) {
+    val loadedMap = map
+    fun tell() {
+      val target = loadedMap?.cameraPosition?.target ?: return
+      currentOnView?.invoke(MapCenter(target.latitude, target.longitude, loadedMap.cameraPosition.zoom))
+    }
+    val listener = MapLibreMap.OnCameraMoveListener { tell() }
+    loadedMap?.addOnCameraMoveListener(listener)
+    onDispose { loadedMap?.removeOnCameraMoveListener(listener) }
   }
 
   // Once, show it all. After that the map stays where the user put it.
@@ -279,6 +336,27 @@ private fun squares(squares: List<Hotspot>) =
         },
     )
 
+private fun circles(zones: List<Zone>) =
+    FeatureCollection.fromFeatures(
+        zones.map { zone ->
+          val north = zone.radiusMeters / 111_195.0
+          val east = north / cos(Math.toRadians(zone.latitude))
+          val ring =
+              (0..64).map {
+                val angle = 2 * PI * (it % 64) / 64
+                Point.fromLngLat(zone.longitude + east * sin(angle), zone.latitude + north * cos(angle))
+              }
+          Feature.fromGeometry(Polygon.fromLngLats(listOf(ring)))
+        },
+    )
+
+private fun names(zones: List<Zone>) =
+    FeatureCollection.fromFeatures(
+        zones.map {
+          Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply { addStringProperty("label", it.name) }
+        },
+    )
+
 private fun markers(markers: List<Marker>) =
     FeatureCollection.fromFeatures(
         markers.map {
@@ -292,6 +370,9 @@ private fun markers(markers: List<Marker>) =
 private fun Color.css() = String.format(Locale.ROOT, "#%06X", toArgb() and 0xFFFFFF)
 
 private fun Style.addHistoryLayers() {
+  addSource(GeoJsonSource(ZONE_SOURCE))
+  addLayer(FillLayer("zones", ZONE_SOURCE).withProperties(fillColor(Kit.lake.toArgb()), fillOpacity(0.12f)))
+  addLayer(LineLayer("zone-edges", ZONE_SOURCE).withProperties(lineColor(Kit.lake.toArgb()), lineWidth(1.5f)))
   addSource(GeoJsonSource(SQUARE_SOURCE))
   addLayer(
       FillLayer("squares", SQUARE_SOURCE)
@@ -316,6 +397,18 @@ private fun Style.addHistoryLayers() {
               lineWidth(3f),
               lineCap(Property.LINE_CAP_ROUND),
               lineJoin(Property.LINE_JOIN_ROUND),
+          ),
+  )
+  addSource(GeoJsonSource(ZONE_NAME_SOURCE))
+  addLayer(
+      SymbolLayer("zone-names", ZONE_NAME_SOURCE)
+          .withProperties(
+              textField(get("label")),
+              textFont(arrayOf("Noto Sans Regular")),
+              textSize(12f),
+              textColor(Kit.lake.toArgb()),
+              textHaloColor(Kit.surfaceRaised.toArgb()),
+              textHaloWidth(1.5f),
           ),
   )
   addSource(GeoJsonSource(MARKER_SOURCE))

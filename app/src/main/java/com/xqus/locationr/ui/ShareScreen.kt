@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -41,6 +42,10 @@ import com.xqus.locationr.share.CardTone
 import com.xqus.locationr.share.ShareCard
 import com.xqus.locationr.track.Insights
 import com.xqus.locationr.track.Tracks
+import com.xqus.locationr.track.Visit
+import com.xqus.locationr.track.withoutPrivate
+import com.xqus.locationr.vault.TrackPoint
+import com.xqus.locationr.vault.Zone
 import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
@@ -55,7 +60,8 @@ fun ShareScreen(history: History) = Page {
   Headline(stringResource(R.string.share_title))
   val geo = history.geo
   val insights = history.insights
-  if (geo == null || insights == null) {
+  val zones = history.zones
+  if (geo == null || insights == null || zones == null) {
     EmptyNote(stringResource(R.string.working))
     return@Page
   }
@@ -67,17 +73,28 @@ fun ShareScreen(history: History) = Page {
   var tone by remember { mutableStateOf(CardTone.Voyage) }
   var hidePrivate by remember { mutableStateOf(true) }
   var showRoutes by remember { mutableStateOf(false) }
-  var card by remember { mutableStateOf<Bitmap?>(null) }
+  var showZones by remember { mutableStateOf(false) }
+  var drawn by remember { mutableStateOf<Drawn?>(null) }
   var savedUri by remember { mutableStateOf<Uri?>(null) }
   var hasFailed by remember { mutableStateOf(false) }
 
-  LaunchedEffect(insights, tone, hidePrivate, showRoutes) {
-    card =
+  val shareable by
+      produceState<Shareable?>(null, insights, zones) {
+        value = withContext(Dispatchers.Default) { shareable(history.points, geo, insights, zones) }
+      }
+  val choice = Choice(tone, hidePrivate, showRoutes, zones)
+  LaunchedEffect(shareable, choice) {
+    // Never a card from before a zone became private.
+    val source = shareable?.takeIf { it.zones == zones } ?: return@LaunchedEffect
+    val bitmap =
         withContext(Dispatchers.Default) {
-          ShareCard.draw(context, geo, cardContent(context, history, geo, insights, hidePrivate, showRoutes), tone)
+          ShareCard.draw(context, geo, cardContent(context, source, geo, insights, hidePrivate, showRoutes), tone)
         }
+    drawn = Drawn(choice, bitmap)
     savedUri = null
   }
+  // What can be saved is only what fits the choices on the screen now.
+  val card = drawn?.takeIf { it.choice == choice }?.bitmap
 
   // The frame keeps its size, so the page does not jump when the card is drawn.
   Box(
@@ -88,7 +105,7 @@ fun ShareScreen(history: History) = Page {
           .clip(RoundedCornerShape(28.dp))
           .background(Kit.surfaceSunken),
   ) {
-    card?.let { Image(it.asImageBitmap(), stringResource(R.string.card_preview), Modifier.fillMaxSize()) }
+    drawn?.bitmap?.let { Image(it.asImageBitmap(), stringResource(R.string.card_preview), Modifier.fillMaxSize()) }
   }
   Segmented(
       listOf(
@@ -106,8 +123,16 @@ fun ShareScreen(history: History) = Page {
     RowDivider()
     Toggle(R.string.show_routes, R.string.show_routes_hint, showRoutes) { showRoutes = it }
   }
+  LinkRow(
+      stringResource(R.string.zones),
+      if (zones.isEmpty()) stringResource(R.string.zones_none)
+      else stringResource(R.string.zones_count, zones.size, zones.count { it.isPrivate }),
+  ) {
+    showZones = true
+  }
+  if (showZones) ZonesSheet(history) { showZones = false }
   if (hasFailed) Text(stringResource(R.string.save_failed), style = Kit.body, color = Kit.danger)
-  val uri = savedUri
+  val uri = savedUri?.takeIf { card != null }
   if (uri == null) {
     PrimaryButton(
         stringResource(R.string.save_image),
@@ -133,8 +158,23 @@ fun ShareScreen(history: History) = Page {
   }
 }
 
+private data class Choice(val tone: CardTone, val hidePrivate: Boolean, val showRoutes: Boolean, val zones: List<Zone>)
+
+private class Drawn(val choice: Choice, val bitmap: Bitmap)
+
+/** The part of the history that a card may use: nothing recorded in a private zone. */
+private class Shareable(val zones: List<Zone>, val points: List<TrackPoint>, val countries: Map<Int, Visit>)
+
+private fun shareable(points: List<TrackPoint>, geo: Geo, insights: Insights, zones: List<Zone>): Shareable {
+  val outside = points.withoutPrivate(zones)
+  // A country counts only if something outside the private zones was recorded there.
+  val countries =
+      if (outside.size == points.size) insights.countries else Insights.of(outside, geo, now = null).countries
+  return Shareable(zones, outside, countries)
+}
+
 @Composable
-private fun Toggle(title: Int, hint: Int, isOn: Boolean, onChange: (Boolean) -> Unit) =
+fun Toggle(title: Int, hint: Int, isOn: Boolean, onChange: (Boolean) -> Unit) =
     Row(
         Modifier.fillMaxWidth()
             .toggleable(isOn, role = Role.Checkbox, onValueChange = onChange)
@@ -151,7 +191,7 @@ private fun Toggle(title: Int, hint: Int, isOn: Boolean, onChange: (Boolean) -> 
 
 private fun cardContent(
     context: Context,
-    history: History,
+    source: Shareable,
     geo: Geo,
     insights: Insights,
     hidePrivate: Boolean,
@@ -159,8 +199,8 @@ private fun cardContent(
 ): CardContent {
   val year = LocalDate.now().year
   val start = LocalDate.of(year, 1, 1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-  val summary = Tracks.summarize(history.points.filter { it.timeMillis >= start })
-  val countries = insights.countries.filterValues { it.last >= start }.keys
+  val summary = Tracks.summarize(source.points.filter { it.timeMillis >= start })
+  val countries = source.countries.filterValues { it.last >= start }.keys
   val counted = countries.map { geo.countries[it].counted }.filter { it >= 0 }.distinct()
   val foot = Tracks.formatDistance(summary.footMeters)
   val total = Tracks.formatDistance(summary.footMeters + summary.vehicleMeters)
