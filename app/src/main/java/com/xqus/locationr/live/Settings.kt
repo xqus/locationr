@@ -22,6 +22,11 @@ class Settings(context: Context) {
     get() = prefs.getString("map_style", null).orEmpty()
     set(value) = prefs.edit().putString("map_style", value).apply()
 
+  /** Whether zones made from a stay have been moved to where version 0.10.0 puts the stay. */
+  var hasMovedZones: Boolean
+    get() = prefs.getBoolean("has_moved_zones", false)
+    set(value) = prefs.edit().putBoolean("has_moved_zones", value).apply()
+
   fun clearSharing() = prefs.edit().remove("relay").remove("name").apply()
 
   companion object {

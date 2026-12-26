@@ -10,8 +10,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.geo.Geo
 import com.xqus.locationr.track.Insights
+import com.xqus.locationr.track.Stays
 import com.xqus.locationr.vault.Post
 import com.xqus.locationr.vault.TrackPoint
 import com.xqus.locationr.vault.Vault
@@ -64,6 +66,7 @@ class History(private val vault: Vault) {
 @Composable
 fun rememberHistory(vault: Vault): History {
   val context = LocalContext.current.applicationContext
+  val settings = (context as LocationrApp).settings
   val history = remember { History(vault) }
   LaunchedEffect(vault) {
     history.loadZones()
@@ -87,10 +90,18 @@ fun rememberHistory(vault: Vault): History {
         .conflate()
         .collect { points ->
           if (points == null) return@collect
-          history.insights =
+          val insights =
               withContext(Dispatchers.Default) {
                 Insights.of(points, geo, now = System.currentTimeMillis().takeIf { Recorder.recording.value })
               }
+          // Before the new guesses are shown, or the old zones would lie beside them.
+          if (!settings.hasMovedZones) {
+            val zones = history.zones.orEmpty()
+            withContext(Dispatchers.Default) { Stays.moveZones(zones, points, insights) }
+                .forEach { history.saveZone(it) }
+            settings.hasMovedZones = true
+          }
+          history.insights = insights
           delay(30_000)
         }
   }
