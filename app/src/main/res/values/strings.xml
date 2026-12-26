@@ -305,6 +305,7 @@
     <string name="live_notice_text">Until %s, encrypted</string>
     <string name="friends_note">Turning a friend on asks for how long. Turning one off leaves the others as they are.</string>
     <string name="sharing_with_none">You are not sharing with anyone</string>
+    <string name="sharing_not_live">You are not sharing live</string>
     <plurals name="sharing_with">
         <item quantity="one">Sharing with %1$d of %2$d friend</item>
         <item quantity="other">Sharing with %1$d of %2$d friends</item>

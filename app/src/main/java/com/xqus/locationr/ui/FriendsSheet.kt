@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -64,11 +65,13 @@ import com.xqus.locationr.live.Invite
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.live.Protocol
 import com.xqus.locationr.live.Settings
+import com.xqus.locationr.live.Sent
 import com.xqus.locationr.live.Share
 import com.xqus.locationr.live.toBase64Url
 import com.xqus.locationr.vault.Friend
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.max
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.owntracks.android.services.Recorder
@@ -182,7 +185,7 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
             Alignment.CenterVertically,
         ) {
           Text(
-              if (count == 0) stringResource(R.string.sharing_with_none)
+              if (count == 0) stringResource(if (shares.isEmpty()) R.string.sharing_with_none else R.string.sharing_not_live)
               else pluralStringResource(R.plurals.sharing_with, friends.all.size, count, friends.all.size),
               Modifier.weight(1f).heightIn(min = 32.dp).wrapContentHeight(),
               style = Kit.label,
@@ -377,6 +380,21 @@ private fun NewFriendPage(friends: Friends, invite: Invite, onBack: () -> Unit, 
     }
 
 @Composable
+private fun SentCard(friend: Friend, sent: Sent, onTakeBack: () -> Unit, onDone: (() -> Unit)? = null) =
+    ShareCard {
+      Badge(stringResource(R.string.sent), Tone.Summit, R.drawable.ic_check)
+      Text(
+          stringResource(R.string.friend_got_position, friend.name, Format.time(sent.fix.measuredAt)),
+          style = Kit.rowTitle,
+      )
+      Text(stringResource(R.string.once_shown, friend.name), style = Kit.caption)
+      if (onDone != null) QuietButton(stringResource(R.string.done), onDone, Modifier.fillMaxWidth())
+      TextButton(onTakeBack, Modifier.heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.take_back), style = Kit.label, color = Kit.danger)
+      }
+    }
+
+@Composable
 private fun FriendPage(
     friends: Friends,
     friend: Friend,
@@ -394,8 +412,9 @@ private fun FriendPage(
       val share = shares.firstOrNull { it.friendId == friend.id && !it.isStopped && it.until > now }
       var confirmRemove by remember { mutableStateOf(false) }
       var isChanging by remember { mutableStateOf(false) }
-      /** The position whose receipt the user has seen. */
-      var seenReceipt by rememberSaveable { mutableStateOf<Long?>(null) }
+      /** Right after sending there is only a receipt. Later the user can also share again. */
+      val openedAt = rememberSaveable { System.currentTimeMillis() }
+      var seenReceipt by rememberSaveable { mutableLongStateOf(0) }
 
       /** At once with the last known position, and again when the phone has found itself. */
       fun findPosition() = scope.launch { context.currentPosition()?.let { friends.live.onPosition(it) } }
@@ -437,25 +456,15 @@ private fun FriendPage(
               if (!isReachable) Text(stringResource(R.string.relay_unreachable), style = Kit.body, color = Kit.danger)
               QuietButton(stringResource(R.string.cancel), { friends.live.stop(friend.id) }, Modifier.fillMaxWidth())
             }
-        share?.sent != null && share.isOnce && seenReceipt != share.sent.at ->
-            ShareCard {
-              Badge(stringResource(R.string.sent), Tone.Summit, R.drawable.ic_check)
-              Text(
-                  stringResource(R.string.friend_got_position, friend.name, Format.time(share.sent.fix.measuredAt)),
-                  style = Kit.rowTitle,
-              )
-              Text(stringResource(R.string.once_shown, friend.name), style = Kit.caption)
-              QuietButton(
-                  stringResource(R.string.done),
-                  { seenReceipt = share.sent.at },
-                  Modifier.fillMaxWidth(),
-              )
-              TextButton({ friends.live.stop(friend.id) }, Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.take_back), style = Kit.label, color = Kit.danger)
-              }
+        share?.sent != null && share.isOnce && share.sent.at > max(openedAt, seenReceipt) ->
+            SentCard(friend, share.sent, onTakeBack = { friends.live.stop(friend.id) }) {
+              seenReceipt = share.sent.at
             }
         else -> {
           var length by remember { mutableStateOf(ShareLength.Hour) }
+          if (share?.sent != null && share.isOnce) {
+            SentCard(friend, share.sent, onTakeBack = { friends.live.stop(friend.id) })
+          }
           ShareCard {
             Text(stringResource(R.string.share_with, friend.name), style = Kit.rowTitle)
             Text(stringResource(R.string.for_how_long), style = Kit.label)
