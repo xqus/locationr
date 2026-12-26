@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -61,12 +58,15 @@ import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.xqus.locationr.R
+import com.xqus.locationr.live.Circle
+import com.xqus.locationr.live.Incoming
 import com.xqus.locationr.live.Invite
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.live.Protocol
 import com.xqus.locationr.live.Settings
 import com.xqus.locationr.live.Sent
 import com.xqus.locationr.live.Share
+import com.xqus.locationr.live.VerifyCode
 import com.xqus.locationr.live.toBase64Url
 import com.xqus.locationr.vault.Friend
 import java.time.LocalDate
@@ -85,24 +85,39 @@ private sealed interface FriendsPage {
 
   data object RelayAddress : FriendsPage
 
-  data class New(val invite: Invite) : FriendsPage
+  data class Ask(val invite: Invite) : FriendsPage
 
   data class One(val id: String) : FriendsPage
+
+  data class Request(val incoming: Incoming, val isGone: Boolean) : FriendsPage
+
+  data class Remove(val friend: Friend) : FriendsPage
+
+  data class Compare(val id: String, val hasScanned: VerifyCode.Result? = null) : FriendsPage
+
+  data class ScanToCompare(val id: String) : FriendsPage
 }
 
 @Composable
-fun FriendsSheet(friends: Friends, access: LocationAccess, onShow: (LivePosition) -> Unit, onClose: () -> Unit) {
-  val scope = rememberCoroutineScope()
+internal fun FriendsSheet(friends: Friends, access: LocationAccess, onShow: (LivePosition) -> Unit, onClose: () -> Unit) {
+  val context = LocalContext.current
   val pages = remember { mutableStateListOf<FriendsPage>() }
   val back: () -> Unit = { if (pages.isEmpty()) onClose() else pages.removeAt(pages.lastIndex) }
   Sheet(back) {
     when (val page = pages.lastOrNull()) {
       null -> FriendList(friends, pages::add, back)
-      FriendsPage.Code -> CodePage(friends, onScan = { pages += FriendsPage.Scan }, back)
+      FriendsPage.Code -> CodePage(
+              friends,
+              onScan = { pages += FriendsPage.Scan },
+              onRequest = { incoming ->
+                pages += FriendsPage.Request(incoming, friends.requests.none { it.friendId == incoming.friendId })
+              },
+              back,
+          )
       FriendsPage.Scan ->
           ScanPage(friends, access, back) {
             pages.clear()
-            pages += FriendsPage.New(it)
+            pages += FriendsPage.Ask(it)
           }
       FriendsPage.RelayStatus -> RelayPage(friends, onChange = { pages += FriendsPage.RelayAddress }, back)
       FriendsPage.RelayAddress ->
@@ -119,33 +134,70 @@ fun FriendsSheet(friends: Friends, access: LocationAccess, onShow: (LivePosition
               },
               back,
           )
-      is FriendsPage.New ->
-          NewFriendPage(friends, page.invite, back) { friend ->
-            scope.launch {
-              if (friends.settings.relay.isEmpty()) friends.settings.relay = friend.relay
-              friends.save(friend)
-              pages.clear()
-              pages += FriendsPage.One(friend.id)
+      is FriendsPage.Ask ->
+          AskPage(friends, page.invite, back) { asked ->
+            val id = page.invite.publicKey.toBase64Url()
+            val request = friends.requests.firstOrNull { it.friendId == id }
+            pages.clear()
+            when (asked) {
+              Circle.Asked.HasAsked -> request?.let { pages += FriendsPage.Request(it, isGone = false) }
+              Circle.Asked.BadRelay -> Toast.makeText(context, R.string.relay_too_long, Toast.LENGTH_LONG).show()
+              else -> pages += FriendsPage.One(id)
+            }
+          }
+      is FriendsPage.Request ->
+          RequestPage(
+              friends,
+              page.incoming,
+              page.isGone,
+              onCompare = { pages[pages.lastIndex] = FriendsPage.Compare(it) },
+              onRemove = { pages += FriendsPage.Remove(it) },
+              back,
+          )
+      is FriendsPage.Remove -> RemovePage(friends, page.friend, back) { pages.clear() }
+      is FriendsPage.Compare ->
+          WithFriend(friends, page.id, back) { friend ->
+            FingerprintPage(
+                friends,
+                friend,
+                page.hasScanned,
+                onScan = { pages += FriendsPage.ScanToCompare(friend.id) },
+                onRemove = { pages += FriendsPage.Remove(friend) },
+                back,
+            )
+          }
+      is FriendsPage.ScanToCompare ->
+          WithFriend(friends, page.id, back) { friend ->
+            CompareScanPage(friends, friend, access, back) {
+              pages.removeAt(pages.lastIndex)
+              pages[pages.lastIndex] = FriendsPage.Compare(friend.id, it)
             }
           }
       is FriendsPage.One ->
-          friends.all
-              .firstOrNull { it.id == page.id }
-              ?.let { friend ->
-                FriendPage(
-                    friends,
-                    friend,
-                    access,
-                    onShow,
-                    onRemove = {
-                      back()
-                      scope.launch { friends.remove(friend) }
-                    },
-                    back,
-                )
-              }
+          WithFriend(friends, page.id, back) { friend ->
+            if (friend.stage == Friend.Stage.Asked) {
+              WaitingPage(friends, friend, back)
+            } else {
+              FriendPage(
+                  friends,
+                  friend,
+                  access,
+                  onShow,
+                  onCompare = { pages += FriendsPage.Compare(friend.id) },
+                  onRemove = { pages += FriendsPage.Remove(friend) },
+                  back,
+              )
+            }
+          }
     }
   }
+}
+
+/** If the friendship has ended meanwhile, the list says so. */
+@Composable
+private fun WithFriend(friends: Friends, id: String, onGone: () -> Unit, content: @Composable (Friend) -> Unit) {
+  val friend = friends.all.firstOrNull { it.id == id && !it.isNote }
+  if (friend == null) LaunchedEffect(Unit) { onGone() } else content(friend)
 }
 
 /** A clock that moves the screen past the end of what is shared. */
@@ -176,9 +228,37 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
       val now = rememberNow()
       val stored by friends.live.shares.collectAsStateWithLifecycle()
       val shares = stored.filter { !it.isStopped && it.until > now }.associateBy { it.friendId }
+      val scope = rememberCoroutineScope()
       Text(stringResource(R.string.friends_intro), style = Kit.body)
-      if (friends.all.isNotEmpty()) {
-        val count = friends.all.count { shares[it.id]?.isLive == true }
+      for (note in friends.all.filter { it.isNote }) {
+        NoteCard(note) { scope.launch { friends.remove(note) } }
+      }
+      if (friends.requests.isNotEmpty()) {
+        Text(stringResource(R.string.wants_to_be_your_friend), style = Kit.label, color = Kit.inkMuted)
+        for (incoming in friends.requests) {
+          RequestCard(friends, incoming) {
+            // It is not among the requests any more if it was taken back.
+            onOpen(FriendsPage.Request(incoming, isGone = friends.requests.none { it.friendId == incoming.friendId }))
+          }
+        }
+      }
+      val asked = friends.all.filter { it.stage == Friend.Stage.Asked }
+      if (asked.isNotEmpty()) {
+        Text(stringResource(R.string.waiting_for_answer), style = Kit.label, color = Kit.inkMuted)
+        KitCard {
+          asked.forEachIndexed { i, friend ->
+            if (i > 0) RowDivider()
+            AskedRow(
+                friend,
+                onOpen = { onOpen(FriendsPage.One(friend.id)) },
+                onCancel = { scope.launch { friends.remove(friend) } },
+            )
+          }
+        }
+      }
+      val all = friends.friends
+      if (all.isNotEmpty()) {
+        val count = all.count { shares[it.id]?.isLive == true }
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Kit.lakeSoft).padding(16.dp, 8.dp),
             Arrangement.spacedBy(12.dp),
@@ -186,7 +266,7 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
         ) {
           Text(
               if (count == 0) stringResource(if (shares.isEmpty()) R.string.sharing_with_none else R.string.sharing_not_live)
-              else pluralStringResource(R.plurals.sharing_with, friends.all.size, count, friends.all.size),
+              else pluralStringResource(R.plurals.sharing_with, all.size, count, all.size),
               Modifier.weight(1f).heightIn(min = 32.dp).wrapContentHeight(),
               style = Kit.label,
           )
@@ -195,7 +275,7 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
           }
         }
         KitCard {
-          friends.all.forEachIndexed { i, friend ->
+          all.forEachIndexed { i, friend ->
             if (i > 0) RowDivider()
             FriendRow(
                 friend,
@@ -208,6 +288,7 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
           }
         }
         Text(stringResource(R.string.friends_note), style = Kit.caption)
+        Text(stringResource(R.string.verified_note), style = Kit.caption)
       }
       if (friends.settings.relay.isEmpty()) {
         Text(stringResource(R.string.friends_no_relay), style = Kit.body)
@@ -229,6 +310,21 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
       }
     }
 
+@Composable
+private fun AskedRow(friend: Friend, onOpen: () -> Unit, onCancel: () -> Unit) =
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 72.dp).padding(16.dp, 8.dp, 8.dp, 8.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+      Avatar(friend.name, Kit.voyageSoft)
+      Column(Modifier.weight(1f)) {
+        Text(friend.name, style = Kit.rowTitle)
+        Text(stringResource(R.string.asked, day(friend.since)), style = Kit.caption)
+      }
+      TextButton(onCancel) { Text(stringResource(R.string.cancel), style = Kit.label) }
+    }
+
 /** Turning the switch on opens the friend, because the user must say for how long. */
 @Composable
 private fun FriendRow(friend: Friend, share: Share?, theirs: String, onOpen: () -> Unit, onStop: () -> Unit) =
@@ -238,11 +334,12 @@ private fun FriendRow(friend: Friend, share: Share?, theirs: String, onOpen: () 
           Arrangement.spacedBy(12.dp),
           Alignment.CenterVertically,
       ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Kit.voyageSoft), Alignment.Center) {
-          Text(friend.name.take(1).uppercase(), Modifier.clearAndSetSemantics {}, style = Kit.rowTitle)
-        }
+        Avatar(friend.name, Kit.voyageSoft)
         Column(Modifier.weight(1f)) {
-          Text(friend.name, style = Kit.rowTitle)
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(friend.name, Modifier.weight(1f, fill = false), style = Kit.rowTitle)
+            if (friend.isVerified) Badge(stringResource(R.string.verified), Tone.Summit)
+          }
           val mine =
               when {
                 share == null -> stringResource(R.string.cannot_see_you)
@@ -252,6 +349,10 @@ private fun FriendRow(friend: Friend, share: Share?, theirs: String, onOpen: () 
               }
           Text(mine, style = Kit.caption, color = if (share == null) Kit.inkMuted else Kit.ink)
           Text(theirs, style = Kit.caption)
+          when {
+            friend.stage == Friend.Stage.Old -> Text(stringResource(R.string.must_update), style = Kit.caption)
+            !friend.isVerified -> Text(stringResource(R.string.not_verified), style = Kit.caption)
+          }
         }
       }
       val isLive = share?.isLive == true
@@ -267,10 +368,15 @@ private fun FriendRow(friend: Friend, share: Share?, theirs: String, onOpen: () 
 
 /** The user's own code, for the friend to scan. */
 @Composable
-private fun CodePage(friends: Friends, onScan: () -> Unit, onBack: () -> Unit) =
+private fun CodePage(friends: Friends, onScan: () -> Unit, onRequest: (Incoming) -> Unit, onBack: () -> Unit) =
     SubPage(stringResource(R.string.add_friend), onBack) {
       var name by remember { mutableStateOf(friends.settings.name) }
-      val invite by produceState<Invite?>(null, name) { value = friends.invite(name.trim()) }
+      // The code is another one once it was used.
+      val invite by produceState<Invite?>(null, name, friends.requests.size) { value = friends.invite(name.trim()) }
+      LookOften(friends) { lookForRequests() }
+      for (incoming in friends.requests) {
+        RequestCard(friends, incoming) { onRequest(incoming) }
+      }
       Text(stringResource(R.string.your_code_note), style = Kit.body)
       OutlinedTextField(
           name,
@@ -287,7 +393,7 @@ private fun CodePage(friends: Friends, onScan: () -> Unit, onBack: () -> Unit) =
     }
 
 @Composable
-private fun QrCode(text: String, description: String) {
+internal fun QrCode(text: String, description: String) {
   val code: BitMatrix =
       remember(text) {
         val hints =
@@ -317,28 +423,20 @@ private fun QrCode(text: String, description: String) {
 @Composable
 private fun ScanPage(friends: Friends, access: LocationAccess, onBack: () -> Unit, onFound: (Invite) -> Unit) =
     SubPage(stringResource(R.string.scan_friend), onBack) {
-      val context = LocalContext.current
       val scope = rememberCoroutineScope()
-      var hasCamera by remember { mutableStateOf(context.hasCameraPermission()) }
-      var wasDenied by remember { mutableStateOf(false) }
       var hint by remember { mutableStateOf(R.string.scan_friend_hint) }
       var isDone by remember { mutableStateOf(false) }
-      val ask =
-          rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            hasCamera = it
-            wasDenied = !it
-          }
-      LaunchedEffect(Unit) { if (!hasCamera) ask.launch(Manifest.permission.CAMERA) }
-      if (hasCamera) {
+      WithCamera(access, stringResource(hint)) {
         val shape = RoundedCornerShape(20.dp)
         CodeCamera(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).border(1.dp, Kit.line, shape)) { text ->
           scope.launch {
             val invite = Invite.parse(text, Settings::isAddress)
-            val isOwn = invite != null && friends.invite("")?.publicKey.contentEquals(invite.publicKey)
             when {
               isDone -> {}
+              Invite.isOld(text) -> hint = R.string.old_code
               invite == null -> hint = R.string.not_a_friend
-              isOwn -> hint = R.string.own_code
+              friends.isMe(invite.publicKey) -> hint = R.string.own_code
+              friends.friends.any { it.id == invite.publicKey.toBase64Url() } -> hint = R.string.already_friends
               else -> {
                 isDone = true
                 onFound(invite)
@@ -346,38 +444,31 @@ private fun ScanPage(friends: Friends, access: LocationAccess, onBack: () -> Uni
             }
           }
         }
-        Text(stringResource(hint), style = Kit.body)
-      } else {
-        Text(stringResource(if (wasDenied) R.string.camera_denied else R.string.scan_friend_hint), style = Kit.body)
-        PrimaryButton(
-            stringResource(if (wasDenied) R.string.open_settings else R.string.allow_camera),
-            { if (wasDenied) access.openAppSettings() else ask.launch(Manifest.permission.CAMERA) },
-            Modifier.fillMaxWidth(),
-        )
       }
     }
 
+/** Shows [camera] once it is allowed, and the [hint] under it. */
 @Composable
-private fun NewFriendPage(friends: Friends, invite: Invite, onBack: () -> Unit, onSave: (Friend) -> Unit) =
-    SubPage(stringResource(R.string.add_friend), onBack) {
-      val known = friends.all.firstOrNull { it.id == invite.publicKey.toBase64Url() }
-      var name by remember { mutableStateOf(known?.name ?: invite.name) }
-      OutlinedTextField(
-          name,
-          { name = it.take(Protocol.MAX_NAME) },
-          Modifier.fillMaxWidth(),
-          label = { Text(stringResource(R.string.name), style = Kit.caption) },
-          singleLine = true,
-      )
-      Text(stringResource(R.string.uses_relay, invite.relay), style = Kit.caption)
-      if (friends.settings.relay.isEmpty()) Text(stringResource(R.string.adopts_relay), style = Kit.body)
-      PrimaryButton(
-          stringResource(R.string.save_friend),
-          { onSave(Friend(name.trim(), invite.relay, invite.publicKey)) },
-          Modifier.fillMaxWidth(),
-          enabled = name.isNotBlank(),
-      )
-    }
+internal fun ColumnScope.WithCamera(access: LocationAccess, hint: String, camera: @Composable () -> Unit) {
+  val context = LocalContext.current
+  var hasCamera by remember { mutableStateOf(context.hasCameraPermission()) }
+  var wasDenied by remember { mutableStateOf(false) }
+  val ask =
+      rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        hasCamera = it
+        wasDenied = !it
+      }
+  LaunchedEffect(Unit) { if (!hasCamera) ask.launch(Manifest.permission.CAMERA) }
+  if (hasCamera) camera()
+  Text(if (!hasCamera && wasDenied) stringResource(R.string.camera_denied) else hint, style = Kit.body)
+  if (!hasCamera) {
+    PrimaryButton(
+        stringResource(if (wasDenied) R.string.open_settings else R.string.allow_camera),
+        { if (wasDenied) access.openAppSettings() else ask.launch(Manifest.permission.CAMERA) },
+        Modifier.fillMaxWidth(),
+    )
+  }
+}
 
 @Composable
 private fun SentCard(friend: Friend, sent: Sent, onTakeBack: () -> Unit, onDone: (() -> Unit)? = null) =
@@ -400,6 +491,7 @@ private fun FriendPage(
     friend: Friend,
     access: LocationAccess,
     onShow: (LivePosition) -> Unit,
+    onCompare: () -> Unit,
     onRemove: () -> Unit,
     onBack: () -> Unit,
 ) =
@@ -410,7 +502,9 @@ private fun FriendPage(
       val shares by friends.live.shares.collectAsStateWithLifecycle()
       val isReachable by friends.live.isReachable.collectAsStateWithLifecycle()
       val share = shares.firstOrNull { it.friendId == friend.id && !it.isStopped && it.until > now }
-      var confirmRemove by remember { mutableStateOf(false) }
+      val state by friends.live.state.collectAsStateWithLifecycle()
+      /** Android has lost the keys for sending. */
+      val isBroken = friend.stage == Friend.Stage.Friend && state.lines.none { it.friendId == friend.id }
       var isChanging by remember { mutableStateOf(false) }
       /** Right after sending there is only a receipt. Later the user can also share again. */
       val openedAt = rememberSaveable { System.currentTimeMillis() }
@@ -437,6 +531,7 @@ private fun FriendPage(
       }
 
       when {
+        isBroken -> ShareCard { Text(stringResource(R.string.keys_lost, friend.name), style = Kit.body) }
         share != null && share.isLive && !isChanging ->
             ShareCard {
               Badge(stringResource(R.string.sharing_encrypted), Tone.Lake, R.drawable.ic_lock)
@@ -520,28 +615,22 @@ private fun FriendPage(
         }
       }
 
-      TextButton({ confirmRemove = true }, Modifier.heightIn(min = 48.dp)) {
-        Text(stringResource(R.string.remove_friend), style = Kit.label, color = Kit.danger)
-      }
-      if (confirmRemove) {
-        AlertDialog(
-            onDismissRequest = { confirmRemove = false },
-            title = { Text(stringResource(R.string.remove_friend), style = Kit.title) },
-            text = { Text(stringResource(R.string.remove_friend_body), style = Kit.body) },
-            confirmButton = {
-              TextButton(onRemove) {
-                Text(stringResource(R.string.remove_friend), style = Kit.label, color = Kit.danger)
-              }
-            },
-            dismissButton = {
-              TextButton({ confirmRemove = false }) { Text(stringResource(R.string.cancel), style = Kit.label) }
-            },
+      if (friend.stage == Friend.Stage.Old) {
+        Text(stringResource(R.string.must_update_body, friend.name), style = Kit.caption)
+      } else {
+        LinkRow(
+            stringResource(R.string.fingerprint),
+            stringResource(if (friend.isVerified) R.string.verified else R.string.not_compared),
+            onClick = onCompare,
         )
+      }
+      TextButton(onRemove, Modifier.heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.remove_friend), style = Kit.label, color = Kit.danger)
       }
     }
 
 @Composable
-private fun ShareCard(content: @Composable ColumnScope.() -> Unit) = KitCard {
+internal fun ShareCard(line: Color = Kit.line, content: @Composable ColumnScope.() -> Unit) = KitCard(line = line) {
   Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp), content = content)
 }
 

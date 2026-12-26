@@ -21,7 +21,8 @@ data class Share(
     val friendId: String,
     val friendName: String,
     val relay: String,
-    val channel: Channel,
+    /** With a friend who still uses version 1. The others have a [Line]. */
+    val channel: Channel?,
     /** When it ends, or [OPEN_ENDED]. */
     val until: Long,
     /** One position and nothing after it. */
@@ -88,29 +89,128 @@ data class Share(
     }
 
     /** 1, 2, 4, 8 and then 15 minutes. */
-    private fun pause(failures: Int) = min(60_000L shl min(failures - 1, 4), REPEAT_MILLIS)
+    internal fun pause(failures: Int) = min(60_000L shl min(failures - 1, 4), REPEAT_MILLIS)
   }
 }
+
+/** Where a friend's messages are, and what one that ends the friendship starts with. */
+internal class Box(val relay: String, val mailbox: ByteArray, val endProof: ByteArray)
+
+/**
+ * What the phone needs to send to one friend in version 2, and to find out that the friend has ended
+ * it. It is here also when nothing is shared.
+ */
+internal data class Line(
+    val friendId: String,
+    /** The relay that the friend was told of. */
+    val relay: String,
+    val sending: Sending,
+    /** What ends the friendship from this side. */
+    val endProof: ByteArray,
+    val theirs: Box,
+    /** The friend has read something from this phone. */
+    val isConfirmed: Boolean = false,
+    /** When an accept message should be sent, unless a position does it before, or null. */
+    val acceptAt: Long? = null,
+    /** It is sent once a day until the friend has read one, but not after this. */
+    val repeatUntil: Long = 0,
+    val acceptedAt: Long = 0,
+    /** Until when it is worth waking the phone for. */
+    val urgentUntil: Long = 0,
+    /** When the friend's mailbox was last looked in for the end. */
+    val checkedAt: Long = 0,
+    val failures: Int = 0,
+    val failedAt: Long = 0,
+) {
+  /** After something was sent that the friend can answer. */
+  internal fun afterSending(time: Long) =
+      copy(
+          acceptAt = (time + DAY).takeIf { !isConfirmed && it < repeatUntil },
+          acceptedAt = time,
+          failures = 0,
+      )
+
+  /** Asks for an accept message, at most once a day. */
+  internal fun wantsAccept(time: Long) =
+      if (acceptAt == null) copy(acceptAt = max(time, acceptedAt + DAY)) else this
+}
+
+/** Something to put or delete that is not for a friend's eyes: a request, an end, or what is left. */
+internal data class Errand(
+    val friendId: String,
+    val relay: String,
+    val mailbox: ByteArray,
+    /** Null to delete what is there. */
+    val message: ByteArray?,
+    /** When to give up. */
+    val until: Long,
+    /** Until when it is worth waking the phone for. */
+    val urgentUntil: Long,
+    /** Once a day until it is taken away, or until the friend's own end is found in [theirs]. */
+    val isRepeated: Boolean = false,
+    val theirs: Box? = null,
+    val doneAt: Long = 0,
+    val failures: Int = 0,
+    val failedAt: Long = 0,
+) {
+  internal fun dueAt(): Long {
+    val wanted = if (doneAt == 0L) 0 else doneAt + DAY
+    return if (failures == 0) wanted else max(wanted, failedAt + Share.pause(failures))
+  }
+}
+
+internal const val DAY = 24 * 60 * 60_000L
 
 /**
  * Decides what is sent to whom, and when. It costs battery to be wrong here, so it knows nothing
  * of Android and is tested with a made-up clock. Not thread safe.
+ *
+ * @param store must have written the state when it returns, or a key could be used twice
  */
-class Outbox(private val post: Post, private val now: () -> Long) {
-  /** The requests. They wait for the network and return false if they failed. */
+internal class Outbox(
+    private val post: Post,
+    private val store: (State) -> Unit = {},
+    private val now: () -> Long,
+) {
+  /** All that has to survive a restart. */
+  data class State(
+      val shares: List<Share> = emptyList(),
+      val lines: List<Line> = emptyList(),
+      val errands: List<Errand> = emptyList(),
+      /** Friends who have ended it, which the vault must be told when it is open. */
+      val ended: Set<String> = emptySet(),
+  )
+
+  /** What the relay had. Null in it if the mailbox was empty. */
+  class Answer(val message: ByteArray?)
+
+  /** The requests. They wait for the network. */
   interface Post {
     fun isOnline(): Boolean
 
     /** True if the phone would notice that it moves. */
     fun isWatching(): Boolean
 
-    fun put(share: Share, position: LivePosition, seconds: Long): Boolean
+    /** False if it failed. */
+    fun put(relay: String, mailbox: ByteArray, message: ByteArray, seconds: Long, isPosition: Boolean): Boolean
 
-    fun delete(share: Share): Boolean
+    /** False if it failed. */
+    fun delete(relay: String, mailbox: ByteArray): Boolean
+
+    /** Null if it failed. */
+    fun get(relay: String, mailbox: ByteArray): Answer?
   }
 
-  var shares: List<Share> = emptyList()
+  var state = State()
     private set
+
+  private var stored = state
+
+  var shares: List<Share>
+    get() = state.shares
+    private set(value) {
+      if (value != state.shares) state = state.copy(shares = value)
+    }
 
   /** The last position that the phone found. */
   var newest: Fix? = null
@@ -120,8 +220,16 @@ class Outbox(private val post: Post, private val now: () -> Long) {
   var isOffline = false
     private set
 
-  fun restore(stored: List<Share>) {
-    shares = stored
+  fun restore(from: State) {
+    state = from
+    stored = from
+  }
+
+  /** Writes what has changed. */
+  fun save() {
+    if (state === stored) return
+    store(state)
+    stored = state
   }
 
   fun edit(change: (Share) -> Share) {
@@ -143,36 +251,150 @@ class Outbox(private val post: Post, private val now: () -> Long) {
     if (which(it) && !it.isStopped) it.copy(isStopped = true, failures = 0) else it
   }
 
+  fun line(friendId: String) = state.lines.firstOrNull { it.friendId == friendId }
+
+  fun editLine(friendId: String, change: (Line) -> Line) {
+    state = state.copy(lines = state.lines.map { if (it.friendId == friendId) change(it) else it })
+  }
+
+  /** From now on version 2 is used with this friend, also for what is shared already. */
+  fun open(line: Line) {
+    state = state.copy(lines = state.lines.filterNot { it.friendId == line.friendId } + line)
+    val before = shares.firstOrNull { it.friendId == line.friendId } ?: return
+    // A single position that was sent is gone within the hour.
+    val old = before.channel?.takeUnless { before.isOnce && before.sent != null } ?: return
+    add(Errand(line.friendId, before.relay, old.mailbox, null, before.heldUntil, before.heldUntil))
+    shares =
+        shares.mapNotNull {
+          when {
+            it !== before -> it
+            it.isStopped -> null
+            else -> it.copy(relay = line.relay, channel = null, hasNews = true, heldUntil = 0, failures = 0)
+          }
+        }
+  }
+
+  /** Nothing more is sent to this friend but what is in the errands. */
+  fun close(friendId: String) {
+    state =
+        state.copy(
+            shares = state.shares.filterNot { it.friendId == friendId && it.channel == null },
+            lines = state.lines.filterNot { it.friendId == friendId },
+        )
+  }
+
+  /** Ends the friendship from this side, and goes on until the friend's phone has answered. */
+  fun end(line: Line) {
+    val held = shares.filter { it.friendId == line.friendId }.maxOfOrNull { it.heldUntil } ?: 0
+    close(line.friendId)
+    end(line.friendId, line.relay, line.sending.mailbox, line.endProof, line.theirs, held)
+  }
+
+  /** @param held until when the friend can read the last position, if this does not replace it */
+  fun end(friendId: String, relay: String, mailbox: ByteArray, endProof: ByteArray, theirs: Box, held: Long) {
+    val time = now()
+    val message = Friendship.end(endProof)
+    add(Errand(friendId, relay, mailbox, message, time + END_MILLIS, max(held, time + HOUR), true, theirs))
+  }
+
+  /** Works also while the vault is locked. */
+  fun endAll() {
+    stop { true }
+    state.lines.forEach(::end)
+    state = state.copy(ended = emptySet())
+  }
+
+  fun add(errand: Errand) {
+    if (errand.until > now()) state = state.copy(errands = state.errands + errand)
+  }
+
+  fun dropErrand(mailbox: ByteArray) {
+    state = state.copy(errands = state.errands.filterNot { it.mailbox.contentEquals(mailbox) })
+  }
+
+  /** The friend has ended it. This phone answers with its own end once, so that the friend's can stop. */
+  fun onEnded(friendId: String) {
+    val line = line(friendId)
+    close(friendId)
+    if (line != null) {
+      val until = now() + DAY
+      add(Errand(friendId, line.relay, line.sending.mailbox, Friendship.end(line.endProof), until, now() + HOUR))
+    }
+    state = state.copy(ended = state.ended + friendId)
+  }
+
+  fun forgetEnded(friendId: String) {
+    if (friendId in state.ended) state = state.copy(ended = state.ended - friendId)
+  }
+
   /** True if this makes a request due earlier than [plannedAt], or if the alarm for one is late. */
   fun offer(fix: Fix, plannedAt: Long?): Boolean {
     if (fix.measuredAt < (newest?.measuredAt ?: Long.MIN_VALUE)) return false
     newest = fix
-    val due = nextAt() ?: return false
-    return due <= now() || due < (plannedAt ?: Long.MAX_VALUE)
+    val time = now()
+    val due = nextAt()
+    if (due != null && (due <= time || due < (plannedAt ?: Long.MAX_VALUE))) return true
+    // The phone is awake now, so this is the time for what has no alarm of its own.
+    return hasChores(time) && post.isOnline()
   }
 
+  private fun hasChores(time: Long) = state.errands.any { it.dueAt() <= time } || state.lines.any { it.isDue(time) }
+
   /** The network is back, so what failed can soon be tried again. */
-  fun onOnline() = edit { it.copy(failures = min(it.failures, 1)) }
+  fun onOnline() {
+    edit { it.copy(failures = min(it.failures, 1)) }
+    state =
+        state.copy(
+            lines = state.lines.map { if (it.failures > 1) it.copy(failures = 1) else it },
+            errands = state.errands.map { if (it.failures > 1) it.copy(failures = 1) else it },
+        )
+  }
 
   /** Makes the requests that are due. */
   fun work() {
     val time = now()
-    shares = shares.filterNot { it.isOver(time) }
+    shares = shares.filterNot { it.isOver(time) || it.channel == null && line(it.friendId) == null }
+    if (state.errands.any { it.until <= time }) {
+      state = state.copy(errands = state.errands.filter { it.until > time })
+    }
     if (!post.isWatching()) {
       edit { if (it.isRepeat(newest) && it.isDue(time)) it.copy(skippedAt = time) else it }
     }
     val due = shares.filter { it.isDue(time) }
-    isOffline = due.isNotEmpty() && !post.isOnline()
-    if (isOffline || due.isEmpty()) return
-    val joining = if (post.isWatching()) shares.filter { it !in due && it.canJoin(newest, time) } else emptyList()
-    (due + joining).forEach(::request)
+    val isOnline = (due.isNotEmpty() || hasChores(time)) && post.isOnline()
+    isOffline = !isOnline && (due.isNotEmpty() || urgentAt(time)?.let { it <= time } == true)
+    if (isOnline) {
+      val joining =
+          if (due.isNotEmpty() && post.isWatching()) shares.filter { it !in due && it.canJoin(newest, time) }
+          else emptyList()
+      (due + joining).forEach(::request)
+      state.errands.filter { it.dueAt() <= time }.forEach(::run)
+      state.lines.filter { it.isDue(time) }.forEach(::accept)
+    }
+    save()
   }
 
   private fun Share.isDue(time: Long) = dueAt(newest)?.let { it <= time } == true
 
+  /** When an accept message is due. A position says the same, and must not be replaced by one. */
+  private fun Line.dueAt(): Long? {
+    val wanted = acceptAt ?: return null
+    if (shares.any { it.friendId == friendId && it.channel == null }) return null
+    return if (failures == 0) wanted else max(wanted, failedAt + Share.pause(failures))
+  }
+
+  private fun Line.isDue(time: Long) = dueAt()?.let { it <= time } == true
+
+  /** The earliest of the errands and accept messages that may wake the phone. */
+  private fun urgentAt(time: Long): Long? {
+    val errands = state.errands.filter { it.doneAt == 0L }.map { it.dueAt() to it.urgentUntil }
+    val accepts = state.lines.mapNotNull { line -> line.dueAt()?.let { it to line.urgentUntil } }
+    return (errands + accepts).filter { (at, until) -> max(at, time) < until }.minOfOrNull { it.first }
+  }
+
   /** When [work] has something to send, or null. While offline, a rare look is enough. */
   fun nextAt(): Long? {
-    val next = shares.mapNotNull { it.dueAt(newest) }.minOrNull() ?: return null
+    val next = (shares.mapNotNull { it.dueAt(newest) } + listOfNotNull(urgentAt(now()))).minOrNull() ?: return null
     return if (isOffline) max(next, now() + Share.REPEAT_MILLIS) else next
   }
 
@@ -182,9 +404,20 @@ class Outbox(private val post: Post, private val now: () -> Long) {
 
   private fun request(share: Share) {
     val time = now()
+    val line = if (share.channel == null) line(share.friendId) ?: return else null
     val done = if (share.isStopped) null else share.withPosition(time)
+    val seconds = done?.let { (it.first.heldUntil - time) / 1000 } ?: 0
     val worked =
-        if (done == null) post.delete(share) else post.put(share, done.second, (done.first.heldUntil - time) / 1000)
+        when {
+          done != null && line != null -> send(line, done.second.encode(), seconds, isPosition = true)
+          done != null -> {
+            val channel = checkNotNull(share.channel)
+            post.put(share.relay, channel.mailbox, channel.seal(done.second), seconds, isPosition = true)
+          }
+          // The friend must still get to know that this phone is there.
+          line != null && !line.isConfirmed -> sendAccept(line)
+          else -> post.delete(share.relay, line?.sending?.mailbox ?: checkNotNull(share.channel).mailbox)
+        }
     val after =
         when {
           !worked ->
@@ -197,13 +430,76 @@ class Outbox(private val post: Post, private val now: () -> Long) {
           else -> done?.first
         }
     shares = shares.mapNotNull { if (it === share) after else it }
+    if (worked && done != null && line != null) {
+      editLine(line.friendId) { it.afterSending(time) }
+      lookForEnd(line.friendId)
+    }
+  }
+
+  /** The key is used up before the message leaves the phone. */
+  private fun send(line: Line, body: ByteArray, seconds: Long, isPosition: Boolean): Boolean {
+    val sealed = line.sending.seal(body)
+    editLine(line.friendId) { it.copy(sending = sealed.next) }
+    save()
+    return post.put(line.relay, line.sending.mailbox, sealed.message, seconds, isPosition)
+  }
+
+  private fun sendAccept(line: Line): Boolean {
+    val time = now()
+    val worked = send(line, Content.Accept(time, time + DAY).encode(), DAY / 1000, isPosition = false)
+    if (worked) editLine(line.friendId) { it.afterSending(time) }
+    return worked
+  }
+
+  private fun accept(line: Line) {
+    if (!sendAccept(line)) {
+      editLine(line.friendId) { it.copy(failures = it.failures + 1, failedAt = now()) }
+    }
+  }
+
+  /** The radio is on now, and the app may not be opened for a long time. */
+  private fun lookForEnd(friendId: String) {
+    val line = line(friendId) ?: return
+    val time = now()
+    if (time - line.checkedAt < HOUR) return
+    val answer = post.get(line.theirs.relay, line.theirs.mailbox) ?: return
+    if (answer.message != null && Reading.isEnd(answer.message, line.theirs.endProof)) onEnded(friendId)
+    else editLine(friendId) { it.copy(checkedAt = time) }
+  }
+
+  private fun run(errand: Errand) {
+    val time = now()
+    var isOver = false
+    var worked = true
+    if (errand.doneAt > 0 && errand.theirs != null) {
+      val answer = post.get(errand.theirs.relay, errand.theirs.mailbox)
+      if (answer == null) worked = false
+      else isOver = answer.message != null && Reading.isEnd(answer.message, errand.theirs.endProof)
+    }
+    if (worked && !isOver) {
+      worked =
+          if (errand.message == null) post.delete(errand.relay, errand.mailbox)
+          else {
+            val seconds = min(errand.until - time, DAY) / 1000
+            post.put(errand.relay, errand.mailbox, errand.message, seconds, isPosition = false)
+          }
+      isOver = worked && !errand.isRepeated
+    }
+    val after =
+        when {
+          isOver -> null
+          worked -> errand.copy(doneAt = time, failures = 0)
+          else -> errand.copy(failures = errand.failures + 1, failedAt = now())
+        }
+    state = state.copy(errands = state.errands.mapNotNull { if (it === errand) after else it })
   }
 
   /** The share as it is once the position has been sent, and that position. */
   private fun Share.withPosition(time: Long): Pair<Share, LivePosition> {
     val fix = newest ?: checkNotNull(sent).fix
     val ends = if (isOnce) time + Share.ONCE_MILLIS else until
-    val held = min(ends, time + MOST_HELD_MILLIS)
+    // The relay keeps nothing longer than a day.
+    val held = min(ends, time + DAY)
     val position =
         LivePosition(
             fix.latitude,
@@ -219,8 +515,9 @@ class Outbox(private val post: Post, private val now: () -> Long) {
     return copy(until = ends, sent = Sent(fix, time), hasNews = false, heldUntil = held, failures = 0) to position
   }
 
-  private companion object {
-    /** The relay keeps nothing longer. */
-    const val MOST_HELD_MILLIS = 24 * 60 * 60_000L
+  companion object {
+    /** After this long, one phone gives up telling the other. */
+    const val END_MILLIS = 30 * DAY
+    private const val HOUR = 60 * 60_000L
   }
 }

@@ -15,6 +15,7 @@ import com.xqus.locationr.BuildConfig
 import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.R
 import com.xqus.locationr.ui.Format
+import com.xqus.locationr.vault.Vault
 import java.io.IOException
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.owntracks.android.services.Recorder
 import org.owntracks.android.services.RecorderNotice
 
@@ -34,18 +36,26 @@ import org.owntracks.android.services.RecorderNotice
  *
  * Everything that touches the network or the stored shares runs one at a time.
  */
-class LiveSharing(private val context: Context, private val monitor: RelayMonitor) {
+class LiveSharing(private val context: Context, private val monitor: RelayMonitor, vault: Vault) {
   private val store = ShareStore(context)
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+  private val oneAtATime = Dispatchers.IO.limitedParallelism(1)
+  private val scope = CoroutineScope(SupervisorJob() + oneAtATime)
   private val alarms = context.getSystemService(AlarmManager::class.java)
   private val power = context.getSystemService(PowerManager::class.java)
   private val network = context.getSystemService(ConnectivityManager::class.java)
-  private val outbox = Outbox(RelayPost(), System::currentTimeMillis)
+  private val outbox = Outbox(RelayPost(), store::write, System::currentTimeMillis)
+  private val book = vault.book
+  private val circle = Circle(book, outbox, Settings::isAddress, System::currentTimeMillis)
 
   private val _shares = MutableStateFlow(emptyList<Share>())
 
   /** Also those that were stopped but that the relay does not know of yet, and those over by now. */
   val shares: StateFlow<List<Share>> = _shares
+
+  private val _state = MutableStateFlow(Outbox.State())
+
+  /** What is kept for sending, also to friends who see nothing now. */
+  internal val state: StateFlow<Outbox.State> = _state
 
   /** False if something waits for the network or the relay. */
   val isReachable = MutableStateFlow(true)
@@ -59,9 +69,8 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
   fun init() {
     scope.launch {
       outbox.restore(store.read())
-      _shares.value = outbox.shares
-      Recorder.notice.value = notice()
-      if (outbox.shares.isNotEmpty()) work()
+      show()
+      if (outbox.state != Outbox.State()) work()
       Recorder.recording.collect { isRecording ->
         if (!isRecording && outbox.shares.any { it.isLive }) {
           outbox.stop { it.isLive }
@@ -80,9 +89,30 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
 
   fun stopAll() = change { outbox.stop { true } }
 
-  fun rename(friendId: String, name: String) = change {
-    outbox.edit { if (it.friendId == friendId) it.copy(friendName = name) else it }
-  }
+  /**
+   * Changes who the friends are. Sending waits, because both use the same keys. Null if the app was
+   * locked, and then what was not finished is finished at the next unlock.
+   */
+  internal suspend fun <T> withCircle(edit: Circle.() -> T): T? =
+      withContext(oneAtATime) {
+        if (!book.isOpen) return@withContext null
+        val before = outbox.state
+        try {
+          circle.edit()
+        } catch (_: VaultLockedException) {
+          null
+        } finally {
+          outbox.save()
+          show()
+          if (outbox.state !== before) scope.launch { work() }
+        }
+      }
+
+  /** Ends all friendships on both phones. */
+  fun endAll() = change { outbox.endAll() }
+
+  /** The app is open, so this is a time for what waits for one. */
+  internal fun workNow() = change {}
 
   /** Every position the recorder accepts, and those that the user asked for. */
   fun onPosition(location: Location) {
@@ -120,14 +150,17 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
     later?.cancel()
     later = null
     outbox.work()
-    if (outbox.shares != _shares.value) {
-      _shares.value = outbox.shares
-      store.write(outbox.shares)
-      Recorder.notice.value = notice()
-    }
+    show()
     isReachable.value = !outbox.isOffline && outbox.shares.none { it.failures > 0 }
     waitForNetwork(outbox.isOffline)
     plan()
+  }
+
+  private fun show() {
+    _state.value = outbox.state
+    if (outbox.shares == _shares.value) return
+    _shares.value = outbox.shares
+    Recorder.notice.value = notice()
   }
 
   /** One alarm for all friends that wakes the phone to send, and one that does not, to clean up. */
@@ -204,21 +237,25 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
 
     override fun isWatching() = Recorder.isWatching(context)
 
-    override fun put(share: Share, position: LivePosition, seconds: Long) = talk {
-      monitor.relay(share.relay).put(share.channel.mailbox, share.channel.seal(position), seconds)
-      monitor.onSent(share.relay)
-    }
+    override fun put(relay: String, mailbox: ByteArray, message: ByteArray, seconds: Long, isPosition: Boolean) =
+        talk {
+          monitor.relay(relay).put(mailbox, message, seconds)
+          if (isPosition) monitor.onSent(relay)
+        } != null
 
-    override fun delete(share: Share) = talk { monitor.relay(share.relay).delete(share.channel.mailbox) }
+    override fun delete(relay: String, mailbox: ByteArray) = talk { monitor.relay(relay).delete(mailbox) } != null
 
-    private fun talk(request: () -> Unit): Boolean {
+    override fun get(relay: String, mailbox: ByteArray) =
+        talk { Outbox.Answer(monitor.relay(relay).get(mailbox)) }
+
+    /** Null if it failed. */
+    private fun <T : Any> talk(request: () -> T): T? {
       val lock = stayAwake()
       return try {
         request()
-        true
       } catch (e: IOException) {
         if (BuildConfig.DEBUG) Log.w("Live", "The relay could not be reached", e)
-        false
+        null
       } finally {
         lock.letGo()
       }

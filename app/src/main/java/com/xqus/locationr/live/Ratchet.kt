@@ -58,6 +58,13 @@ internal class Sending(
     return Sealed(nonce + head + sealed, Sending(ratchetKey, Ratchet.nextChain(chain), number + 1, headerKey, mailbox))
   }
 
+  /** The friend has not been sent anything with the newest keys. */
+  val isUnused
+    get() = number == 0
+
+  /** True if both come from the same step, however far each has gone. */
+  fun isSameChain(other: Sending) = ratchetKey.contentEquals(other.ratchetKey)
+
   fun encode() = bytes {
     write(ratchetKey)
     write(chain)
@@ -78,13 +85,13 @@ internal class Sending(
 internal class Reading(
     private val headerKey: ByteArray,
     val mailbox: ByteArray,
-    private val endProof: ByteArray,
+    val endProof: ByteArray,
     /** For what this phone sends, with each new chain. */
     private val sendingHeaderKey: ByteArray,
-    private val sendingMailbox: ByteArray,
+    val sendingMailbox: ByteArray,
     /** Null for the one who asked, until the friend has answered. */
     private val root: ByteArray?,
-    private val own: Identity,
+    val own: Identity,
     /** The newest key from the friend. */
     private val theirs: ByteArray?,
     private val chain: ByteArray?,

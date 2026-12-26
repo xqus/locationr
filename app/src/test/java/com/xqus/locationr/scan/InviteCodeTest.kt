@@ -12,7 +12,7 @@ import org.junit.Test
 class InviteCodeTest {
   @Test
   fun `the camera can read a friend's code`() {
-    val text = Invite(Protocol.newIdentity().publicKey, "https://relay.example.com", "Åse Bø").toString()
+    val text = Invite(Protocol.newIdentity().publicKey, ByteArray(16) { 9 }, "https://relay.example.com", "Åse Bø").toString()
     val hints = mapOf(EncodeHintType.MARGIN to 3, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M)
     val code = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints)
     // A code that fills between half and most of the picture, off the center.

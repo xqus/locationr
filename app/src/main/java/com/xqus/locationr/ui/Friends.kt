@@ -16,13 +16,18 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.R
 import com.xqus.locationr.live.Channels
+import com.xqus.locationr.live.Circle
+import com.xqus.locationr.live.Friendship
+import com.xqus.locationr.live.Incoming
 import com.xqus.locationr.live.Invite
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.live.LiveSharing
+import com.xqus.locationr.live.Outbox
 import com.xqus.locationr.live.Protocol
 import com.xqus.locationr.live.RelayMonitor
 import com.xqus.locationr.live.Settings
 import com.xqus.locationr.live.Share
+import com.xqus.locationr.live.VaultLockedException
 import com.xqus.locationr.vault.Friend
 import com.xqus.locationr.vault.Vault
 import java.io.IOException
@@ -33,7 +38,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** The friends and where they are. It lives only as long as the app is unlocked. */
+/** The friends, those who want to be, and where they are. It lives only as long as the app is unlocked. */
 @Stable
 class Friends(
     private val vault: Vault,
@@ -41,38 +46,91 @@ class Friends(
     val settings: Settings,
     val monitor: RelayMonitor,
 ) {
-  var all by mutableStateOf(emptyList<Friend>())
+  /** Also those who were asked, and notes about those who no longer are. */
+  internal var all by mutableStateOf(emptyList<Friend>())
     private set
+
+  val friends
+    get() = all.filter { it.isFriend }
+
+  /** Those who wait for the user to approve. */
+  internal var requests by mutableStateOf(emptyList<Incoming>())
+    private set
+
+  /** Null until it is loaded. */
+  private var myKey by mutableStateOf<ByteArray?>(null)
 
   /** Moves on with each fetch, so that the ages on the screen do too. */
   var now by mutableStateOf(System.currentTimeMillis())
     private set
 
   private val positions = mutableStateMapOf<String, LivePosition>()
-  /** When the newest message of each friend was sent. An older one is someone replaying it. */
+  /** When the newest message of version 1 from each friend was sent. An older one is someone replaying it. */
   private val newest = HashMap<String, Long>()
   private val channels = HashMap<String, Channels>()
+  private var lookedAt = 0L
 
   fun positionOf(friend: Friend): LivePosition? = positions[friend.id]?.takeIf { it.endsAt > now }
 
+  /** The same 60 digits as on the friend's phone. */
+  fun fingerprint(publicKey: ByteArray): String? = myKey?.let { Friendship.fingerprint(it, publicKey) }
+
+  /** At each unlock. */
   internal suspend fun load() {
-    all = withContext(Dispatchers.IO) { vault.friends() }
+    live.withCircle { open(settings.relay, settings.name) }
+    live.workNow()
+    refresh()
   }
 
+  private suspend fun refresh() =
+      withContext(Dispatchers.IO) {
+        try {
+          val book = vault.book
+          myKey = book.identity().publicKey
+          requests = book.requests().filterNot { it.isApproved }
+          all = book.friends()
+        } catch (_: VaultLockedException) {
+          // This is about to go away.
+        }
+      }
+
+  /** The code to show, which lets one friend ask. */
   suspend fun invite(name: String): Invite? =
-      withContext(Dispatchers.IO) { vault.identity()?.let { Invite(it.publicKey, settings.relay, name) } }
+      live.withCircle { code(settings.relay) }?.let { code ->
+        withContext(Dispatchers.IO) { myKey ?: ifOpen { vault.book.identity().publicKey } }
+            ?.let { Invite(it, code.token, code.relay, name) }
+      }
 
-  suspend fun save(friend: Friend) {
-    withContext(Dispatchers.IO) { vault.saveFriend(friend) }
-    live.rename(friend.id, friend.name)
-    load()
+  suspend fun isMe(publicKey: ByteArray): Boolean {
+    if (myKey == null) refresh()
+    return myKey.contentEquals(publicKey)
   }
 
+  internal suspend fun ask(invite: Invite, name: String): Circle.Asked? =
+      live.withCircle { ask(invite, name, settings.relay, settings.name) }.also { refresh() }
+
+  /** Null if the friend's relay could not be asked whether the request still stands. */
+  internal suspend fun approve(incoming: Incoming, name: String): Circle.Approved? {
+    val start = live.withCircle { prepare(incoming) } ?: return null
+    val answer = look(incoming.request.relay, start.fromFriend.mailbox) ?: return null
+    return live.withCircle { approve(incoming, start, answer.message, name, settings.relay) }.also { refresh() }
+  }
+
+  internal suspend fun decline(incoming: Incoming) {
+    live.withCircle { decline(incoming, settings.relay) }
+    refresh()
+  }
+
+  /** Ends the friendship, takes a request back, or clears a note. */
   suspend fun remove(friend: Friend) {
-    live.stop(friend.id)
-    withContext(Dispatchers.IO) { vault.removeFriend(friend) }
+    live.withCircle { remove(friend.id) }
     positions -= friend.id
-    load()
+    refresh()
+  }
+
+  suspend fun verify(friend: Friend, isVerified: Boolean) {
+    live.withCircle { verify(friend.id, isVerified) }
+    refresh()
   }
 
   suspend fun share(friend: Friend, until: Long) = start(friend, until, isOnce = false)
@@ -82,43 +140,112 @@ class Friends(
       start(friend, System.currentTimeMillis() + Share.ONCE_MILLIS, isOnce = true)
 
   private suspend fun start(friend: Friend, until: Long, isOnce: Boolean) {
+    val line = live.state.value.lines.firstOrNull { it.friendId == friend.id }
+    if (line != null) {
+      live.start(Share(friend.id, friend.name, line.relay, null, until, isOnce))
+      return
+    }
+    if (friend.stage != Friend.Stage.Old) return
     val channel = withContext(Dispatchers.IO) { channels(friend)?.toFriend } ?: return
     live.start(Share(friend.id, friend.name, settings.relay, channel, until, isOnce))
+  }
+
+  /** Looks for requests to this phone. */
+  internal suspend fun lookForRequests() {
+    if (!monitor.isOnline()) return
+    lookedAt = System.currentTimeMillis()
+    val looks = live.withCircle { looks(settings.relay) } ?: return
+    for (look in looks) {
+      val message = look(look.relay, look.mailbox)?.message ?: continue
+      live.withCircle { onRequest(look, message) }
+    }
+    // The user has said yes to these before.
+    val approved = withContext(Dispatchers.IO) { ifOpen { vault.book.requests() } }.orEmpty().filter { it.isApproved }
+    approved.forEach { approve(it, it.request.name) }
+    if (looks.isNotEmpty()) refresh()
+  }
+
+  internal suspend fun lookNowAndThen() {
+    if (System.currentTimeMillis() - lookedAt >= REQUEST_MILLIS) lookForRequests()
   }
 
   internal suspend fun fetch() = coroutineScope {
     now = System.currentTimeMillis()
     if (!monitor.isOnline()) return@coroutineScope
-    all.map { friend -> async(Dispatchers.IO) { friend to read(friend) } }
-        .awaitAll()
-        .forEach { (friend, result) ->
-          // Without an answer, the last position stays, and its age tells how old it is.
-          result.onSuccess { position ->
-            when {
-              position == null -> positions -= friend.id
-              position.sentAt >= (newest[friend.id] ?: Long.MIN_VALUE) -> {
-                newest[friend.id] = position.sentAt
-                positions[friend.id] = position
-                monitor.onReceived(friend.relay, friend.id, position.sentAt)
-              }
-            }
-          }
-        }
+    val sources = live.withCircle { sources() } ?: return@coroutineScope
+    sources.map { async(Dispatchers.IO) { fetch(it) } }.awaitAll()
     now = System.currentTimeMillis()
+    refresh()
   }
 
-  private fun read(friend: Friend): Result<LivePosition?> =
-      try {
-        val channel = channels(friend)?.fromFriend
-        Result.success(channel?.let { monitor.relay(friend.relay).get(it.mailbox)?.let(it::open) })
-      } catch (e: IOException) {
-        Result.failure(e)
+  /** Without an answer the last position stays, and its age tells how old it is. */
+  private suspend fun fetch(source: Circle.Source) {
+    val friend = source.friend
+    // Until it is known that the friend has moved, version 1 has the news.
+    val isOldFirst = friend.stage == Friend.Stage.Old
+    if (isOldFirst) {
+      val position = fetchOld(friend).getOrElse { return }
+      if (position != null || source.mailbox == null) return show(friend, position)
+    }
+    if (source.mailbox == null) return
+    val answer = look(friend.relay, source.mailbox) ?: return
+    when {
+      answer.message != null -> show(friend, live.withCircle { onMessage(friend.id, answer.message) })
+      source.isOldAllowed && !isOldFirst -> show(friend, fetchOld(friend).getOrElse { return })
+      else -> {
+        live.withCircle { onNothing(friend.id) }
+        show(friend, null)
+      }
+    }
+  }
+
+  private suspend fun show(friend: Friend, position: LivePosition?) =
+      withContext(Dispatchers.Main) {
+        if (position == null) {
+          positions -= friend.id
+        } else {
+          positions[friend.id] = position
+          monitor.onReceived(friend.relay, friend.id, position.sentAt)
+        }
+      }
+
+  private fun fetchOld(friend: Friend): Result<LivePosition?> {
+    val channel = channels(friend)?.fromFriend ?: return Result.success(null)
+    val message =
+        try {
+          monitor.relay(friend.relay).get(channel.mailbox)
+        } catch (e: IOException) {
+          return Result.failure(e)
+        }
+    val position = message?.let(channel::open)?.takeIf { it.endsAt > System.currentTimeMillis() }
+    synchronized(newest) {
+      if (position != null && position.sentAt < (newest[friend.id] ?: 0)) return Result.success(null)
+      if (position != null) newest[friend.id] = position.sentAt
+    }
+    return Result.success(position)
+  }
+
+  /** Null if the relay did not answer. */
+  private suspend fun look(relay: String, mailbox: ByteArray): Outbox.Answer? =
+      withContext(Dispatchers.IO) {
+        try {
+          Outbox.Answer(monitor.relay(relay).get(mailbox))
+        } catch (_: IOException) {
+          null
+        }
       }
 
   private fun channels(friend: Friend): Channels? =
       synchronized(channels) {
         channels[friend.id]
-            ?: vault.identity()?.let { Protocol.channels(it, friend.publicKey) }?.also { channels[friend.id] = it }
+            ?: ifOpen { Protocol.channels(vault.book.identity(), friend.publicKey) }?.also { channels[friend.id] = it }
+      }
+
+  private fun <T> ifOpen(read: () -> T): T? =
+      try {
+        read()
+      } catch (_: VaultLockedException) {
+        null
       }
 }
 
@@ -134,11 +261,13 @@ fun rememberFriends(vault: Vault): Friends {
 @Composable
 fun FetchWhileVisible(friends: Friends) {
   val lifecycle = LocalLifecycleOwner.current.lifecycle
-  LaunchedEffect(friends, friends.all) {
+  // A new friend should not have to wait for the next round.
+  LaunchedEffect(friends, friends.all.map { it.id to it.stage }) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       try {
         while (true) {
           friends.fetch()
+          friends.lookNowAndThen()
           withContext(Dispatchers.IO) { friends.monitor.run { if (needsCheck()) check() } }
           delay(FETCH_MILLIS)
         }
@@ -149,12 +278,30 @@ fun FetchWhileVisible(friends: Friends) {
   }
 }
 
+/** While the user waits for someone beside them, who is about to send a request or an answer. */
+@Composable
+internal fun LookOften(friends: Friends, look: suspend Friends.() -> Unit) {
+  val lifecycle = LocalLifecycleOwner.current.lifecycle
+  LaunchedEffect(friends) {
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      while (true) {
+        friends.look()
+        delay(OFTEN_MILLIS)
+      }
+    }
+  }
+}
+
 /** A friend sends at most once a minute. */
 private const val FETCH_MILLIS = 30_000L
 
+private const val REQUEST_MILLIS = 5 * 60_000L
+
+private const val OFTEN_MILLIS = 5_000L
+
 @Composable
 fun friendMarkers(friends: Friends): List<Marker> =
-    friends.all.mapNotNull { friend ->
+    friends.friends.mapNotNull { friend ->
       friends.positionOf(friend)?.let {
         Marker(it.latitude, it.longitude, Marker.Kind.Friend, "${friend.name}, ${age(it, friends.now)}")
       }

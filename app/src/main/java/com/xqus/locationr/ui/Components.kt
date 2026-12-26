@@ -77,6 +77,18 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
       Text(text, style = Kit.label)
     }
 
+/** For what can't be undone. */
+@Composable
+fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    Button(
+        onClick,
+        modifier.heightIn(min = 52.dp),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(Kit.danger, Color.White),
+    ) {
+      Text(text, style = Kit.label, color = Color.White)
+    }
+
 @Composable
 fun RoundButton(@DrawableRes icon: Int, description: String, dot: Color? = null, onClick: () -> Unit) =
     Box {
@@ -203,12 +215,12 @@ fun Badge(text: String, tone: Tone, @DrawableRes icon: Int? = null) =
     }
 
 @Composable
-fun KitCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+fun KitCard(modifier: Modifier = Modifier, line: Color = Kit.line, content: @Composable ColumnScope.() -> Unit) =
     Surface(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = Kit.surfaceRaised,
-        border = BorderStroke(1.dp, Kit.line),
+        border = BorderStroke(1.dp, line),
     ) {
       Column(content = content)
     }

@@ -178,11 +178,12 @@ fun MapScreen(
           }
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val relay = relayStats(friends)?.takeIf { it.isKnown }
-            val name = stringResource(R.string.friends)
+            val hasNews = friends.requests.isNotEmpty() || friends.all.any { it.isNote }
+            val name = stringResource(if (hasNews) R.string.friends_news else R.string.friends)
             RoundButton(
                 R.drawable.ic_friends,
                 if (relay == null) name else stringResource(R.string.friends_relay, name, relayState(relay)),
-                relay?.let(::relayColor),
+                if (hasNews) Kit.summit else relay?.let(::relayColor),
             ) {
               showFriends = true
             }

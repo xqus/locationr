@@ -257,13 +257,17 @@ data class LivePosition(
   }
 }
 
-/** What the QR code of a phone says. It holds nothing secret. */
-class Invite(val publicKey: ByteArray, val relay: String, val name: String) {
+/** What the QR code of a phone says. With the [token] one request can be sent to it. */
+class Invite(val publicKey: ByteArray, val token: ByteArray, val relay: String, val name: String) {
   override fun toString(): String =
-      "$PREFIX?v=1&k=${publicKey.toBase64Url()}&r=${encode(relay)}&n=${encode(name.take(Protocol.MAX_NAME))}"
+      "$PREFIX?v=2&k=${publicKey.toBase64Url()}&t=${token.toBase64Url()}&r=${encode(relay)}" +
+          "&n=${encode(name.take(Protocol.MAX_NAME))}"
 
   companion object {
     private const val PREFIX = "locationr://friend"
+
+    /** True for the code of an app before 0.10.0, which has to be updated first. */
+    fun isOld(text: String) = text.startsWith("$PREFIX?") && "v=1" in text.substringAfter('?').split('&')
 
     /** Null if [text] is something else, or is not safe to use. */
     fun parse(text: String, isRelay: (String) -> Boolean = ::isSecureUrl): Invite? {
@@ -274,9 +278,11 @@ class Invite(val publicKey: ByteArray, val relay: String, val name: String) {
               it.substringBefore('=') to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
             }
         val key = Base64.getUrlDecoder().decode(values["k"].orEmpty())
+        val token = Base64.getUrlDecoder().decode(values["t"].orEmpty())
         val relay = values["r"].orEmpty()
-        if (values["v"] != "1" || !Protocol.isPublicKey(key) || !isRelay(relay)) return null
-        Invite(key, relay, values["n"].orEmpty().filterNot(Char::isISOControl).trim().take(Protocol.MAX_NAME))
+        if (values["v"] != "2" || !Protocol.isPublicKey(key) || token.size != Friendship.TOKEN_BYTES) return null
+        if (!isRelay(relay) || relay.toByteArray().size > Friendship.MOST_RELAY_BYTES) return null
+        Invite(key, token, relay, cleanName(values["n"].orEmpty()))
       } catch (_: IllegalArgumentException) {
         null
       }
@@ -298,3 +304,22 @@ internal fun isUrl(text: String, vararg schemes: String): Boolean =
     }
 
 fun ByteArray.toBase64Url(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(this)
+
+/** The QR code of a fingerprint, for the friend beside the user to scan. */
+object VerifyCode {
+  enum class Result {
+    Same,
+    Different,
+  }
+
+  private const val PREFIX = "locationr://verify?v=1&f="
+
+  fun of(digits: String) = PREFIX + digits
+
+  /** Null if [text] is not such a code. */
+  fun compare(text: String, digits: String): Result? {
+    val theirs = text.removePrefix(PREFIX)
+    if (theirs == text || theirs.length != 60 || !theirs.all { it in '0'..'9' }) return null
+    return if (theirs == digits) Result.Same else Result.Different
+  }
+}

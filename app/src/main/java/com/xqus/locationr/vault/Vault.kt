@@ -4,8 +4,14 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.database.sqlite.transaction
+import com.xqus.locationr.live.Bond
+import com.xqus.locationr.live.CodeToken
+import com.xqus.locationr.live.FriendBook
 import com.xqus.locationr.live.Identity
+import com.xqus.locationr.live.Incoming
 import com.xqus.locationr.live.Protocol
+import com.xqus.locationr.live.VaultLockedException
 import java.util.UUID
 import javax.crypto.SecretKey
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,56 +149,94 @@ class Vault(private val context: Context) {
     }
   }
 
-  /** The key pair for live sharing, made when it is first needed. Only while unlocked. */
-  @Synchronized
-  fun identity(): Identity? {
-    val master = masterKey ?: return null
-    db.readableDatabase.meta(IDENTITY)?.let { return Identity.decode(Envelope.open(master, it, IDENTITY)) }
-    val fresh = Protocol.newIdentity()
-    db.writableDatabase.insertOrThrow(
-        "meta",
-        null,
-        ContentValues().apply {
-          put("name", IDENTITY)
-          put("value", Envelope.seal(master, fresh.encode(), IDENTITY))
-        },
-    )
-    return fresh
-  }
+  /** The friends and the keys for live sharing. */
+  internal val book =
+      object : FriendBook {
+        override val isOpen
+          get() = synchronized(this@Vault) { masterKey != null }
 
-  @Synchronized
-  fun friends(): List<Friend> {
-    val master = masterKey ?: return emptyList()
-    return db.readableDatabase
-        .rawQuery("SELECT id, data FROM friends", null)
-        .use { cursor ->
-          buildList {
-            while (cursor.moveToNext()) {
-              add(Friend.decode(Envelope.open(master, cursor.getBlob(1), "friend " + cursor.getString(0))))
+        /** Made when it is first needed. */
+        override fun identity(): Identity =
+            open { master ->
+              readableDatabase.meta(IDENTITY)?.let { Identity.decode(Envelope.open(master, it, IDENTITY)) }
+                  ?: Protocol.newIdentity().also { putMeta(IDENTITY, Envelope.seal(master, it.encode(), IDENTITY)) }
             }
+
+        override fun friends() =
+            open { master -> rows("friends", "friend", master).map(Friend::decode).sortedBy { it.name.lowercase() } }
+
+        override fun bond(friendId: String) =
+            open { master -> rows("bonds", "bond", master, friendId).firstOrNull()?.let(Bond::decode) }
+
+        override fun save(friend: Friend, bond: Bond?): Unit = open { master ->
+          writableDatabase.transaction {
+            put("friends", "friend", friend.id, friend.encode(), master)
+            if (bond == null) delete("bonds", "id = ?", arrayOf(friend.id))
+            else put("bonds", "bond", friend.id, bond.encode(), master)
+            Unit
           }
         }
-        .sortedBy { it.name.lowercase() }
-  }
 
-  /** Adds a friend, or replaces one with the same key. */
-  @Synchronized
-  fun saveFriend(friend: Friend) {
-    val master = checkNotNull(masterKey) { "The vault is locked" }
-    db.writableDatabase.replaceOrThrow(
-        "friends",
-        null,
-        ContentValues().apply {
-          put("id", friend.id)
-          put("data", Envelope.seal(master, friend.encode(), "friend " + friend.id))
-        },
-    )
-  }
+        override fun remove(friendId: String): Unit = open {
+          writableDatabase.transaction {
+            delete("friends", "id = ?", arrayOf(friendId))
+            delete("bonds", "id = ?", arrayOf(friendId))
+            Unit
+          }
+        }
 
-  @Synchronized
-  fun removeFriend(friend: Friend) {
-    db.writableDatabase.delete("friends", "id = ?", arrayOf(friend.id))
-  }
+        override fun requests() =
+            open { master -> rows("requests", "request", master).map(Incoming::decode).sortedBy { it.receivedAt } }
+
+        override fun save(incoming: Incoming) = open { master ->
+          writableDatabase.put("requests", "request", incoming.friendId, incoming.encode(), master)
+        }
+
+        override fun removeRequest(friendId: String) = open {
+          writableDatabase.delete("requests", "id = ?", arrayOf(friendId))
+          Unit
+        }
+
+        override var token: CodeToken?
+          get() = open { master ->
+            readableDatabase.meta(TOKEN)?.let { CodeToken.decode(Envelope.open(master, it, TOKEN)) }
+          }
+          set(value) = open { master ->
+            if (value == null) writableDatabase.delete("meta", "name = ?", arrayOf(TOKEN))
+            else putMeta(TOKEN, Envelope.seal(master, value.encode(), TOKEN))
+            Unit
+          }
+
+        private fun <T> open(use: Db.(SecretKey) -> T): T =
+            synchronized(this@Vault) { db.use(masterKey ?: throw VaultLockedException()) }
+
+        private fun Db.rows(table: String, kind: String, master: SecretKey, id: String? = null): List<ByteArray> {
+          val where = if (id == null) "" else " WHERE id = ?"
+          return readableDatabase
+              .rawQuery("SELECT id, data FROM $table$where", if (id == null) null else arrayOf(id))
+              .use { cursor ->
+                buildList {
+                  while (cursor.moveToNext()) {
+                    add(Envelope.open(master, cursor.getBlob(1), "$kind ${cursor.getString(0)}"))
+                  }
+                }
+              }
+        }
+
+        private fun SQLiteDatabase.put(table: String, kind: String, id: String, data: ByteArray, master: SecretKey) {
+          val values = ContentValues()
+          values.put("id", id)
+          values.put("data", Envelope.seal(master, data, "$kind $id"))
+          replaceOrThrow(table, null, values)
+        }
+
+        private fun Db.putMeta(name: String, value: ByteArray) {
+          val values = ContentValues()
+          values.put("name", name)
+          values.put("value", value)
+          writableDatabase.replaceOrThrow("meta", null, values)
+        }
+      }
 
   @Synchronized
   fun zones(): List<Zone> {
@@ -289,7 +333,7 @@ class Vault(private val context: Context) {
         if (it.moveToFirst()) it.getBlob(0) else null
       }
 
-  private class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, 4) {
+  private class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, 5) {
     init {
       setWriteAheadLoggingEnabled(true)
     }
@@ -305,12 +349,14 @@ class Vault(private val context: Context) {
       createPosts(db)
       createFriends(db)
       createZones(db)
+      createBonds(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
       if (oldVersion < 2) createPosts(db)
       if (oldVersion < 3) createFriends(db)
       if (oldVersion < 4) createZones(db)
+      if (oldVersion < 5) createBonds(db)
     }
 
     private fun createPosts(db: SQLiteDatabase) =
@@ -324,6 +370,11 @@ class Vault(private val context: Context) {
     private fun createZones(db: SQLiteDatabase) =
         db.execSQL("CREATE TABLE zones (id TEXT PRIMARY KEY, data BLOB NOT NULL)")
 
+    private fun createBonds(db: SQLiteDatabase) {
+      db.execSQL("CREATE TABLE bonds (id TEXT PRIMARY KEY, data BLOB NOT NULL)")
+      db.execSQL("CREATE TABLE requests (id TEXT PRIMARY KEY, data BLOB NOT NULL)")
+    }
+
     companion object {
       const val NAME = "history.db"
     }
@@ -332,6 +383,7 @@ class Vault(private val context: Context) {
   private companion object {
     const val MASTER = "master_key"
     const val IDENTITY = "sharing_identity"
+    const val TOKEN = "code_token"
     const val SEGMENT_MILLIS = 24 * 60 * 60 * 1000L
   }
 }

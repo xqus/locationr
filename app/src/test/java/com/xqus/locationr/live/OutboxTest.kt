@@ -28,22 +28,35 @@ class OutboxTest {
 
         override fun isWatching() = isWatching
 
-        override fun put(share: Share, position: LivePosition, seconds: Long): Boolean {
+        override fun put(
+            relay: String,
+            mailbox: ByteArray,
+            message: ByteArray,
+            seconds: Long,
+            isPosition: Boolean,
+        ): Boolean {
           tries++
-          if (isRelayUp) puts += Triple(now, share.friendId, position)
+          if (isRelayUp) puts += Triple(now, friend(mailbox), checkNotNull(channel(friend(mailbox)).open(message)))
           return isRelayUp
         }
 
-        override fun delete(share: Share): Boolean {
+        override fun delete(relay: String, mailbox: ByteArray): Boolean {
           tries++
-          if (isRelayUp) deletes += share.friendId
+          if (isRelayUp) deletes += friend(mailbox)
           return isRelayUp
         }
+
+        override fun get(relay: String, mailbox: ByteArray) = error("Nothing is read in version 1")
       }
   private val outbox = Outbox(post) { now }
 
+  /** The names here have one letter, and the mailbox is full of it. */
+  private fun channel(friend: String) = Channel(ByteArray(32), ByteArray(32) { friend[0].code.toByte() })
+
+  private fun friend(mailbox: ByteArray) = "${mailbox[0].toInt().toChar()}"
+
   private fun share(friend: String, until: Long = Share.OPEN_ENDED, isOnce: Boolean = false) =
-      Share(friend, friend, "https://relay.example", Channel(ByteArray(32), ByteArray(32)), until, isOnce)
+      Share(friend, friend, "https://relay.example", channel(friend), until, isOnce)
 
   private fun fix(meters: Double, accuracy: Float = 5f) = Fix(60.0 + meters / 111_195, 5.0, accuracy, now)
 
@@ -279,7 +292,7 @@ class OutboxTest {
   fun `after a restart while still, the last position is repeated`() {
     begin(share("A"))
     val restarted = Outbox(post) { now }
-    restarted.restore(outbox.shares)
+    restarted.restore(outbox.state)
     restarted.work()
     assertEquals(1, puts.size)
     assertEquals(start + 15 * MINUTE, restarted.nextAt())
@@ -294,7 +307,7 @@ class OutboxTest {
     begin(share("A", until = now + HOUR))
     now += 40 * MINUTE
     val restarted = Outbox(post) { now }
-    restarted.restore(outbox.shares)
+    restarted.restore(outbox.state)
     restarted.extend("A", now + 4 * HOUR)
     restarted.work()
     assertEquals(now + 4 * HOUR, puts.last().third.endsAt)

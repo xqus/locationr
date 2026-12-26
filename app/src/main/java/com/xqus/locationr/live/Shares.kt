@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -15,31 +16,56 @@ import org.json.JSONObject
 
 /**
  * What is needed to send while the app is locked. So it is not in the vault, but encrypted with a
- * Keystore key that needs no unlock. It holds keys to write to friends, not to read anything, and
- * only while sharing. The last position that was sent is there too, to repeat it after a restart.
+ * Keystore key that needs no unlock. It holds keys to write to friends, not to read anything. While
+ * sharing, the last position that was sent is there too, to repeat it after a restart.
  */
 class ShareStore(context: Context) {
   private val prefs = context.getSharedPreferences("live", Context.MODE_PRIVATE)
 
-  fun read(): List<Share> {
-    val stored = prefs.getString(SHARES, null) ?: return emptyList()
+  internal fun read(): Outbox.State {
+    val stored = prefs.getString(SHARES, null) ?: return Outbox.State()
     val plain =
         try {
-          val blob = Base64.decode(stored, Base64.NO_WRAP)
+          val blob = decode(stored)
           cipher { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, blob, 0, IV)) }.doFinal(blob, IV, blob.size - IV)
         } catch (_: GeneralSecurityException) {
-          // Without its key it is of no use, and the user can share again.
-          prefs.edit().clear().apply()
-          return emptyList()
+          // Without its key it is of no use.
+          prefs.edit(commit = true) { clear() }
+          return Outbox.State()
         }
-    val list = JSONArray(String(plain))
-    return List(list.length()) { i ->
-      val entry = list.getJSONObject(i)
+    val text = String(plain)
+    // Before 0.10.0 there were only shares.
+    if (text.startsWith("[")) return Outbox.State(shares = JSONArray(text).map(::share))
+    val all = JSONObject(text)
+    return Outbox.State(
+        all.getJSONArray("shares").map(::share),
+        all.getJSONArray("lines").map(::line),
+        all.getJSONArray("errands").map(::errand),
+        all.getJSONArray("ended").let { list -> List(list.length(), list::getString).toSet() },
+    )
+  }
+
+  /** It is on the disk when this returns. */
+  internal fun write(state: Outbox.State) {
+    if (state == Outbox.State()) return prefs.edit(commit = true) { clear() }
+    val all =
+        JSONObject()
+            .put("shares", JSONArray(state.shares.map(::json)))
+            .put("lines", JSONArray(state.lines.map(::json)))
+            .put("errands", JSONArray(state.errands.map(::json)))
+            .put("ended", JSONArray(state.ended))
+    // The Keystore picks the nonce itself.
+    val cipher = cipher { init(Cipher.ENCRYPT_MODE, key()) }
+    val blob = cipher.iv + cipher.doFinal(all.toString().toByteArray())
+    prefs.edit(commit = true) { putString(SHARES, encode(blob)) }
+  }
+
+  private fun share(entry: JSONObject) =
       Share(
           entry.getString("id"),
           entry.getString("name"),
           entry.getString("relay"),
-          Channel(entry.bytes("key"), entry.bytes("mailbox")),
+          if (entry.has("key")) Channel(entry.bytes("key"), entry.bytes("mailbox")) else null,
           entry.getLong("until"),
           isOnce = entry.optBoolean("once"),
           isStopped = entry.getBoolean("stopped"),
@@ -59,33 +85,78 @@ class ShareStore(context: Context) {
           // Versions before 0.9.0 did not store it.
           heldUntil = entry.optLong("held", entry.getLong("until")),
       )
-    }
-  }
 
-  fun write(shares: List<Share>) {
-    if (shares.isEmpty()) return prefs.edit().clear().apply()
-    val list = JSONArray()
-    for (share in shares) {
-      list.put(
-          JSONObject()
-              .put("id", share.friendId)
-              .put("name", share.friendName)
-              .put("relay", share.relay)
-              .put("key", Base64.encodeToString(share.channel.key, Base64.NO_WRAP))
-              .put("mailbox", Base64.encodeToString(share.channel.mailbox, Base64.NO_WRAP))
-              .put("until", share.until)
-              .put("once", share.isOnce)
-              .put("stopped", share.isStopped)
-              .put("news", share.hasNews)
-              .put("held", share.heldUntil)
-              .put("sent", share.sent?.let(::json)),
+  private fun json(share: Share) =
+      JSONObject()
+          .put("id", share.friendId)
+          .put("name", share.friendName)
+          .put("relay", share.relay)
+          .put("until", share.until)
+          .put("once", share.isOnce)
+          .put("stopped", share.isStopped)
+          .put("news", share.hasNews)
+          .put("held", share.heldUntil)
+          .put("sent", share.sent?.let(::json))
+          .apply { share.channel?.let { put("key", encode(it.key)).put("mailbox", encode(it.mailbox)) } }
+
+  private fun line(entry: JSONObject) =
+      Line(
+          entry.getString("id"),
+          entry.getString("relay"),
+          Sending.decode(entry.bytes("sending")),
+          entry.bytes("end"),
+          box(entry.getJSONObject("theirs")),
+          entry.getBoolean("confirmed"),
+          if (entry.has("accept")) entry.getLong("accept") else null,
+          entry.getLong("repeat"),
+          entry.getLong("accepted"),
+          entry.getLong("urgent"),
+          entry.getLong("checked"),
       )
-    }
-    // The Keystore picks the nonce itself.
-    val cipher = cipher { init(Cipher.ENCRYPT_MODE, key()) }
-    val blob = cipher.iv + cipher.doFinal(list.toString().toByteArray())
-    prefs.edit().putString(SHARES, Base64.encodeToString(blob, Base64.NO_WRAP)).apply()
-  }
+
+  private fun json(line: Line) =
+      JSONObject()
+          .put("id", line.friendId)
+          .put("relay", line.relay)
+          .put("sending", encode(line.sending.encode()))
+          .put("end", encode(line.endProof))
+          .put("theirs", json(line.theirs))
+          .put("confirmed", line.isConfirmed)
+          .put("accept", line.acceptAt)
+          .put("repeat", line.repeatUntil)
+          .put("accepted", line.acceptedAt)
+          .put("urgent", line.urgentUntil)
+          .put("checked", line.checkedAt)
+
+  private fun errand(entry: JSONObject) =
+      Errand(
+          entry.getString("id"),
+          entry.getString("relay"),
+          entry.bytes("mailbox"),
+          if (entry.has("message")) entry.bytes("message") else null,
+          entry.getLong("until"),
+          entry.getLong("urgent"),
+          entry.getBoolean("repeated"),
+          entry.optJSONObject("theirs")?.let(::box),
+          entry.getLong("done"),
+      )
+
+  private fun json(errand: Errand) =
+      JSONObject()
+          .put("id", errand.friendId)
+          .put("relay", errand.relay)
+          .put("mailbox", encode(errand.mailbox))
+          .put("message", errand.message?.let(::encode))
+          .put("until", errand.until)
+          .put("urgent", errand.urgentUntil)
+          .put("repeated", errand.isRepeated)
+          .put("theirs", errand.theirs?.let(::json))
+          .put("done", errand.doneAt)
+
+  private fun box(entry: JSONObject) = Box(entry.getString("relay"), entry.bytes("mailbox"), entry.bytes("end"))
+
+  private fun json(box: Box) =
+      JSONObject().put("relay", box.relay).put("mailbox", encode(box.mailbox)).put("end", encode(box.endProof))
 
   private fun json(sent: Sent) =
       JSONObject()
@@ -96,7 +167,13 @@ class ShareStore(context: Context) {
           // JSON has no NaN.
           .apply { if (!sent.fix.accuracyMeters.isNaN()) put("accuracy", sent.fix.accuracyMeters.toDouble()) }
 
-  private fun JSONObject.bytes(name: String) = Base64.decode(getString(name), Base64.NO_WRAP)
+  private fun <T> JSONArray.map(read: (JSONObject) -> T) = List(length()) { read(getJSONObject(it)) }
+
+  private fun JSONObject.bytes(name: String) = decode(getString(name))
+
+  private fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
+
+  private fun decode(text: String) = Base64.decode(text, Base64.NO_WRAP)
 
   private fun cipher(start: Cipher.() -> Unit) = Cipher.getInstance("AES/GCM/NoPadding").apply(start)
 

@@ -32,7 +32,7 @@ class LocationrApp : Application() {
     lock = AppLock(this, vault)
     settings = Settings(this)
     monitor = RelayMonitor(this, settings)
-    live = LiveSharing(this, monitor)
+    live = LiveSharing(this, monitor, vault)
     Recorder.init(this) { location, startsNewTrack ->
       live.onPosition(location)
       vault.append(
@@ -51,7 +51,7 @@ class LocationrApp : Application() {
 
   /** Deletes the history, the friends and their keys, and ends all sharing. */
   fun startOver() {
-    live.stopAll()
+    live.endAll()
     settings.clearSharing()
     monitor.clear()
     lock.startOver()

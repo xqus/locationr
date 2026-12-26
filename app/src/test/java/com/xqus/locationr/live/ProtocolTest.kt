@@ -77,20 +77,40 @@ class ProtocolTest {
 
   @Test
   fun `an invite survives the QR code`() {
-    val read = Invite.parse(Invite(alice.publicKey, "https://relay.example.com/a", "Åse & Bø +1").toString())
+    val read = Invite.parse(Invite(alice.publicKey, ByteArray(16) { 7 }, "https://relay.example.com/a", "Åse & Bø +1").toString())
     assertNotNull(read)
     assertArrayEquals(alice.publicKey, read!!.publicKey)
     assertEquals("https://relay.example.com/a", read.relay)
     assertEquals("Åse & Bø +1", read.name)
+    assertArrayEquals(ByteArray(16) { 7 }, read.token)
+  }
+
+  @Test
+  fun `the code of an older app is told apart`() {
+    val old = "locationr://friend?v=1&k=${alice.publicKey.toBase64Url()}&r=https%3A%2F%2Frelay.example.com&n=Eve"
+    assertTrue(Invite.isOld(old))
+    assertNull(Invite.parse(old))
+    assertFalse(Invite.isOld(Invite(alice.publicKey, ByteArray(16), "https://relay.example.com", "v=1").toString()))
+  }
+
+  @Test
+  fun `fingerprint codes`() {
+    val digits = "35873".repeat(12)
+    assertEquals(VerifyCode.Result.Same, VerifyCode.compare(VerifyCode.of(digits), digits))
+    assertEquals(VerifyCode.Result.Different, VerifyCode.compare(VerifyCode.of(digits), "35874".repeat(12)))
+    assertNull(VerifyCode.compare(digits, digits))
+    assertNull(VerifyCode.compare(VerifyCode.of("1"), digits))
   }
 
   @Test
   fun `a bad invite is refused`() {
-    fun invite(key: ByteArray = alice.publicKey, relay: String = "https://relay.example.com") =
-        Invite.parse(Invite(key, relay, "Eve").toString())
+    fun invite(key: ByteArray = alice.publicKey, token: ByteArray = ByteArray(16), relay: String = "https://relay.example.com") =
+        Invite.parse(Invite(key, token, relay, "Eve").toString())
     assertNotNull(invite())
     assertNull(invite(relay = "http://relay.example.com"))
     assertNull(invite(relay = "https://"))
+    assertNull(invite(relay = "https://relay.example.com/" + "a".repeat(80)))
+    assertNull(invite(token = ByteArray(15)))
     assertNull(invite(key = alice.publicKey.copyOf().also { it[64] = (it[64] + 1).toByte() }))
     assertNull(invite(key = alice.publicKey.copyOf(64)))
     assertNull(Invite.parse("ÆIN"))
