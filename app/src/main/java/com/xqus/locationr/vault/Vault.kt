@@ -100,6 +100,8 @@ class Vault(private val context: Context) {
   fun lock() {
     masterKey = null
     openSegments.clear()
+    // Or keys for reading friends' messages would live on beside the file after they were replaced.
+    db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
   }
 
   /** Positions stored after row [afterId], with the id of the last row read. */
@@ -333,7 +335,12 @@ class Vault(private val context: Context) {
         if (it.moveToFirst()) it.getBlob(0) else null
       }
 
-  private class Db(context: Context) : SQLiteOpenHelper(context, NAME, null, 5) {
+  /**
+   * It waits for the disk with each write, which Android does not do by itself with write-ahead
+   * logging. If the last writes were lost with the power, the keys for sending would be ahead of it.
+   */
+  private class Db(context: Context) :
+      SQLiteOpenHelper(context, NAME, 5, SQLiteDatabase.OpenParams.Builder().setSynchronousMode("FULL").build()) {
     init {
       setWriteAheadLoggingEnabled(true)
     }

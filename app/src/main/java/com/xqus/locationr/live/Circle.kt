@@ -44,6 +44,8 @@ internal class Circle(
     Friends,
     /** The friend has taken the request back. */
     Cancelled,
+    /** Both have asked, and this phone's own request may still be answered. */
+    NotYet,
   }
 
   /** When requests from friends of version 1 were last looked for. */
@@ -66,7 +68,7 @@ internal class Circle(
       outbox.end(line)
     }
     for (request in book.requests()) {
-      val isTooOld = time - request.madeAt >= APPROVE_MILLIS && !request.isApproved
+      val isTooOld = time - request.receivedAt >= APPROVE_MILLIS && !request.isApproved
       if (isTooOld || isAnswered(request)) book.removeRequest(request.friendId)
     }
     for (friend in book.friends()) {
@@ -75,7 +77,7 @@ internal class Circle(
       val isTooOld = bond != null && time - bond.requestedAt >= ANSWER_MILLIS
       when {
         friend.stage == Stage.Asked && isTooOld -> book.remove(friend.id)
-        friend.stage == Stage.Friend && isTooOld && !bond.isAsker && !bond.isConfirmed -> {
+        friend.stage == Stage.Friend && isTooOld && !bond.isAsker && !bond.isConfirmed && !bond.isUpgrade -> {
           outbox.close(friend.id)
           onEnded(friend)
         }
@@ -101,8 +103,8 @@ internal class Circle(
       }
     }
     outbox.editLine(friend.id) { edit(it.copy(isConfirmed = bond.isConfirmed)) }
-    outbox.save()
-    if (pending != null) book.save(friend, bond.copy(pending = null))
+    // If it could not be written, the vault still has it for the next unlock.
+    if (outbox.save() && pending != null) book.save(friend, bond.copy(pending = null))
   }
 
   private fun lineOf(friend: Friend, bond: Bond, sending: Sending): Line {
@@ -115,7 +117,13 @@ internal class Circle(
         Box(friend.relay, bond.reading.mailbox, bond.reading.endProof),
         bond.isConfirmed,
         acceptAt = time,
-        repeatUntil = if (bond.isAsker) 0 else bond.requestedAt + ANSWER_MILLIS,
+        repeatUntil =
+            when {
+              bond.isAsker -> 0
+              // A friend may update to version 2, or open the app, much later.
+              bond.isUpgrade -> Long.MAX_VALUE
+              else -> bond.requestedAt + ANSWER_MILLIS
+            },
         urgentUntil = time + HOUR,
         checkedAt = time,
     )
@@ -162,9 +170,9 @@ internal class Circle(
     )
     outbox.add(
         if (isUpgrade) {
-          Errand(friend.id, friend.relay, mailbox, sealed, Share.OPEN_ENDED, time + HOUR, isRepeated = true)
+          Errand(friend.id, friend.relay, mailbox, sealed, Share.OPEN_ENDED, time + HOUR, isRepeated = true, isRequest = true)
         } else {
-          Errand(friend.id, friend.relay, mailbox, sealed, time + DAY, time + DAY)
+          Errand(friend.id, friend.relay, mailbox, sealed, time + DAY, time + DAY, isRequest = true)
         },
     )
     outbox.save()
@@ -198,32 +206,48 @@ internal class Circle(
     val time = now()
     val request = Friendship.openRequest(me, look.token, message, isRelay)
     if (request != null && (look.from == null || look.from.contentEquals(request.publicKey))) {
-      if (look.from == null) take(request, me) else book.save(Incoming(request, time, isApproved = true))
+      if (look.from == null) take(request) else book.save(Incoming(request, time, isApproved = true))
     }
     // Only now, so that it is not lost if the app dies.
     outbox.add(Errand("", look.relay, look.mailbox, null, time + DAY, time + HOUR))
     outbox.save()
   }
 
-  private fun take(request: Friendship.Request, me: Identity) {
+  private fun take(request: Friendship.Request) {
     val id = request.publicKey.toBase64Url()
     // Fetched twice, before the relay had deleted it.
     val isKnown = book.bond(id)?.id.contentEquals(request.id)
-    val hasAsked = book.friends().any { it.id == id && it.stage == Stage.Asked }
-    // Both want it, so nobody has to approve. The request from the lower key is the one that counts.
-    val isDropped = hasAsked && isLower(me.publicKey, request.publicKey)
-    if (!isKnown && !isDropped) book.save(Incoming(request, now(), isApproved = hasAsked))
+    val known = book.friends().firstOrNull { it.id == id }
+    // Both had asked, and this one was not needed.
+    val isLate = known?.stage == Stage.Friend && request.madeAt < known.since
+    // Both want it, so nobody has to approve.
+    if (!isKnown && !isLate) book.save(Incoming(request, now(), isApproved = known?.stage == Stage.Asked))
     // The code has been used now. This is last, or the request could be lost if the app dies.
     book.token = null
+  }
+
+  /**
+   * When both have asked, the request from the lower key counts, so the other must wait. But the relay
+   * lets go of a request after a day, and if there is no answer by then it was never read.
+   */
+  fun isNotYet(incoming: Incoming): Boolean {
+    if (!incoming.isApproved || !isLower(book.identity().publicKey, incoming.request.publicKey)) return false
+    val isAsked = book.friends().any { it.id == incoming.friendId && it.stage == Stage.Asked }
+    return isAsked && now() - (book.bond(incoming.friendId)?.requestedAt ?: 0) < DAY
   }
 
   /** Makes the keys, so that the friend's mailbox can be looked in before [approve]. */
   fun prepare(incoming: Incoming): Friendship.Start = Friendship.approve(book.identity(), incoming.request)
 
-  /** @param message what was in the mailbox from the friend, or null if it was empty */
+  /**
+   * If both have asked, the friend's messages must have been fetched just before.
+   *
+   * @param message what was in the mailbox from the friend, or null if it was empty
+   */
   fun approve(incoming: Incoming, start: Friendship.Start, message: ByteArray?, name: String, relay: String): Approved {
     val time = now()
     val request = incoming.request
+    if (isNotYet(incoming)) return Approved.NotYet
     if (message != null && Reading.isEnd(message, start.fromFriend.endProof)) {
       book.removeRequest(incoming.friendId)
       return Approved.Cancelled
@@ -234,17 +258,23 @@ internal class Circle(
       return Approved.Friends
     }
     val known = book.friends().firstOrNull { it.id == incoming.friendId && !it.isNote }
+    // The answer to this phone's own request was there first.
+    if (incoming.isApproved && known?.stage == Stage.Friend) {
+      book.removeRequest(incoming.friendId)
+      return Approved.Friends
+    }
     // The friend has ended the friendship before this one, and what was shared in it is not for this one.
     if (known?.stage == Stage.Friend) outbox.close(known.id)
-    // If this phone has asked too, that request is not needed any more.
-    book.bond(incoming.friendId)?.let(::takeBack)
+    // If this phone has asked too, that request must not be found later.
+    val asked = book.bond(incoming.friendId)
+    if (known != null && asked != null) withdraw(known, asked)
     val friend =
         Friend(known?.name ?: name, request.relay, request.publicKey, Stage.Friend, time, known?.verifiedAt ?: 0)
     val bond =
         Bond(
             request.id,
             isAsker = false,
-            incoming.madeAt,
+            incoming.receivedAt,
             relay,
             start.toFriend.endProof,
             null,
@@ -272,6 +302,15 @@ internal class Circle(
   private fun takeBack(bond: Bond) {
     val mailbox = bond.requestMailbox ?: return
     outbox.dropErrand(mailbox)
+  }
+
+  /** As [takeBack], for a request that may still be on the relay. */
+  private fun withdraw(friend: Friend, bond: Bond) {
+    takeBack(bond)
+    val mailbox = bond.requestMailbox ?: return
+    if (bond.reading.hasRead) return
+    val time = now()
+    outbox.add(Errand(friend.id, friend.relay, mailbox, null, time + DAY, time + HOUR))
   }
 
   // Being friends.
@@ -320,6 +359,8 @@ internal class Circle(
       val after = if (isAnswer) friend.copy(stage = Stage.Friend, since = time) else friend
       if (isAnswer) takeBack(bond)
       book.save(after, next)
+      // The friend asked too, which is not needed now.
+      if (isAnswer) book.removeRequest(friendId)
       // Without an answer, the friend would get no fresh keys, or not know that this phone is there.
       val mustAnswer =
           when (content) {
@@ -380,15 +421,15 @@ internal class Circle(
     // First the keys, so that nothing can be sent whatever happens next.
     book.remove(friendId)
     if (friend.isNote) return
+    // The user has changed their mind, so what the friend asked is a question again.
+    book.requests()
+        .firstOrNull { it.friendId == friendId && it.isApproved && friend.stage == Stage.Asked }
+        ?.let { book.save(Incoming(it.request, it.receivedAt, isApproved = false)) }
     outbox.close(friendId)
     // What is left was shared in version 1.
     outbox.stop { it.friendId == friendId }
     if (bond != null) {
-      val mailbox = bond.requestMailbox
-      if (mailbox != null && !bond.reading.hasRead) {
-        outbox.dropErrand(mailbox)
-        outbox.add(Errand(friendId, friend.relay, mailbox, null, time + DAY, time + HOUR))
-      }
+      withdraw(friend, bond)
       if (friend.stage != Stage.Old) {
         val theirs = Box(friend.relay, bond.reading.mailbox, bond.reading.endProof)
         outbox.end(friendId, bond.relay, bond.reading.sendingMailbox, bond.endProof, theirs, held)

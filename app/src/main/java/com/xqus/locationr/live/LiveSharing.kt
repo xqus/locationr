@@ -74,6 +74,7 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
       Recorder.recording.collect { isRecording ->
         if (!isRecording && outbox.shares.any { it.isLive }) {
           outbox.stop { it.isLive }
+          outbox.save()
           work()
         }
       }
@@ -142,6 +143,8 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
   private fun change(edit: () -> Unit) =
       scope.launch {
         edit()
+        // Before any request, or a stop is lost if the app dies while the relay is slow.
+        outbox.save()
         work()
       }
 

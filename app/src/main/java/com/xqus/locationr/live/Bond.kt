@@ -10,6 +10,7 @@ internal data class Bond(
     val id: ByteArray,
     /** This phone asked, and the friend approved. */
     val isAsker: Boolean,
+    /** When the request was made or received, by the clock of this phone. */
     val requestedAt: Long,
     /** The relay that the friend was told of. */
     val relay: String,
@@ -68,15 +69,12 @@ internal data class Bond(
 /** A request that waits for the user, or for the relay if it needs no answer. */
 internal class Incoming(
     val request: Friendship.Request,
+    /** By the clock of this phone, because the asker's may be wrong. */
     val receivedAt: Long,
-    /** From a friend of version 1, whom the user has already accepted. */
+    /** The user has accepted or asked this friend before, so there is nothing to ask. */
     val isApproved: Boolean,
 ) {
   val friendId = request.publicKey.toBase64Url()
-
-  /** The asker's clock may be wrong, but it can't make the request newer than it is. */
-  val madeAt
-    get() = minOf(request.madeAt, receivedAt)
 
   fun encode() = bytes {
     write(request.publicKey)

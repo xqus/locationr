@@ -1,10 +1,12 @@
 package com.xqus.locationr.live
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -45,9 +47,9 @@ class ShareStore(context: Context) {
     )
   }
 
-  /** It is on the disk when this returns. */
+  /** It is on the disk when this returns. @throws IOException if it could not be written */
   internal fun write(state: Outbox.State) {
-    if (state == Outbox.State()) return prefs.edit(commit = true) { clear() }
+    if (state == Outbox.State()) return store(prefs.edit().clear())
     val all =
         JSONObject()
             .put("shares", JSONArray(state.shares.map(::json)))
@@ -57,7 +59,11 @@ class ShareStore(context: Context) {
     // The Keystore picks the nonce itself.
     val cipher = cipher { init(Cipher.ENCRYPT_MODE, key()) }
     val blob = cipher.iv + cipher.doFinal(all.toString().toByteArray())
-    prefs.edit(commit = true) { putString(SHARES, encode(blob)) }
+    store(prefs.edit().putString(SHARES, encode(blob)))
+  }
+
+  private fun store(edit: SharedPreferences.Editor) {
+    if (!edit.commit()) throw IOException("What is shared could not be stored")
   }
 
   private fun share(entry: JSONObject) =
@@ -139,6 +145,7 @@ class ShareStore(context: Context) {
           entry.getBoolean("repeated"),
           entry.optJSONObject("theirs")?.let(::box),
           entry.getLong("done"),
+          isRequest = entry.getBoolean("request"),
       )
 
   private fun json(errand: Errand) =
@@ -152,6 +159,7 @@ class ShareStore(context: Context) {
           .put("repeated", errand.isRepeated)
           .put("theirs", errand.theirs?.let(::json))
           .put("done", errand.doneAt)
+          .put("request", errand.isRequest)
 
   private fun box(entry: JSONObject) = Box(entry.getString("relay"), entry.bytes("mailbox"), entry.bytes("end"))
 

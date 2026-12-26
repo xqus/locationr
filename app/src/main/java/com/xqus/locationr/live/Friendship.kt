@@ -203,7 +203,12 @@ internal object Friendship {
 }
 
 /** A name from someone else, which must not be able to look like something it is not. */
-internal fun cleanName(name: String) = name.filterNot(Char::isISOControl).trim().take(Protocol.MAX_NAME)
+/** Without what can't be seen, or a name could look like that of another friend and not be the same. */
+internal fun cleanName(name: String) =
+    name
+        .filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }
+        .trim()
+        .take(Protocol.MAX_NAME)
 
 /** What the 64 bytes in a message of version 2 say. */
 internal sealed interface Content {

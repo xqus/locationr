@@ -69,6 +69,7 @@ class Friends(
   private val newest = HashMap<String, Long>()
   private val channels = HashMap<String, Channels>()
   private var lookedAt = 0L
+  private val movedLookedAt = HashMap<String, Long>()
 
   fun positionOf(friend: Friend): LivePosition? = positions[friend.id]?.takeIf { it.endsAt > now }
 
@@ -161,8 +162,14 @@ class Friends(
     }
     // The user has said yes to these before.
     val approved = withContext(Dispatchers.IO) { ifOpen { vault.book.requests() } }.orEmpty().filter { it.isApproved }
-    approved.forEach { approve(it, it.request.name) }
-    if (looks.isNotEmpty()) refresh()
+    for (request in approved) {
+      if (live.withCircle { isNotYet(request) } != false) continue
+      // The answer to the user's own request may have come in the meantime.
+      val asked = live.withCircle { sources() }.orEmpty().firstOrNull { it.friend.id == request.friendId }
+      if (asked?.friend?.stage == Friend.Stage.Asked && !fetch(asked)) continue
+      approve(request, request.request.name)
+    }
+    if (looks.isNotEmpty() || approved.isNotEmpty()) refresh()
   }
 
   internal suspend fun lookNowAndThen() {
@@ -178,25 +185,51 @@ class Friends(
     refresh()
   }
 
-  /** Without an answer the last position stays, and its age tells how old it is. */
-  private suspend fun fetch(source: Circle.Source) {
+  /** Only from this friend, for whom the user waits. */
+  internal suspend fun fetch(friend: Friend) {
+    if (!monitor.isOnline()) return
+    val source = live.withCircle { sources() }?.firstOrNull { it.friend.id == friend.id } ?: return
+    fetch(source)
+    refresh()
+  }
+
+  /** The map was opened. */
+  internal fun onOpened() = synchronized(movedLookedAt) { movedLookedAt.clear() }
+
+  /** Whether a friend of version 1 has moved to version 2 is not worth a request each time. */
+  private fun canHaveMoved(friend: Friend): Boolean =
+      synchronized(movedLookedAt) {
+        val time = System.currentTimeMillis()
+        (time - (movedLookedAt[friend.id] ?: 0) >= REQUEST_MILLIS).also { if (it) movedLookedAt[friend.id] = time }
+      }
+
+  /**
+   * Without an answer the last position stays, and its age tells how old it is.
+   *
+   * @return false if the relay did not answer
+   */
+  private suspend fun fetch(source: Circle.Source): Boolean {
     val friend = source.friend
     // Until it is known that the friend has moved, version 1 has the news.
     val isOldFirst = friend.stage == Friend.Stage.Old
     if (isOldFirst) {
-      val position = fetchOld(friend).getOrElse { return }
-      if (position != null || source.mailbox == null) return show(friend, position)
+      val position = fetchOld(friend).getOrElse { return false }
+      if (position != null || source.mailbox == null || !canHaveMoved(friend)) {
+        show(friend, position)
+        return true
+      }
     }
-    if (source.mailbox == null) return
-    val answer = look(friend.relay, source.mailbox) ?: return
+    if (source.mailbox == null) return true
+    val answer = look(friend.relay, source.mailbox) ?: return false
     when {
       answer.message != null -> show(friend, live.withCircle { onMessage(friend.id, answer.message) })
-      source.isOldAllowed && !isOldFirst -> show(friend, fetchOld(friend).getOrElse { return })
+      source.isOldAllowed && !isOldFirst -> show(friend, fetchOld(friend).getOrElse { return false })
       else -> {
         live.withCircle { onNothing(friend.id) }
         show(friend, null)
       }
     }
+    return true
   }
 
   private suspend fun show(friend: Friend, position: LivePosition?) =
@@ -265,6 +298,7 @@ fun FetchWhileVisible(friends: Friends) {
   LaunchedEffect(friends, friends.all.map { it.id to it.stage }) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       try {
+        friends.onOpened()
         while (true) {
           friends.fetch()
           friends.lookNowAndThen()

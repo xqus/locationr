@@ -1,6 +1,7 @@
 package com.xqus.locationr.live
 
 import com.xqus.locationr.track.distanceMeters
+import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
 
@@ -88,6 +89,10 @@ data class Share(
       return distanceMeters(from.latitude, from.longitude, to.latitude, to.longitude) >= max(LEAST_METERS, noise)
     }
 
+    /** The wait after a failure at [failedAt]. What need not wake the phone should not keep it awake either. */
+    internal fun pause(failures: Int, failedAt: Long, urgentUntil: Long) =
+        if (failedAt < urgentUntil) pause(failures) else 6 * 60 * 60_000L
+
     /** 1, 2, 4, 8 and then 15 minutes. */
     internal fun pause(failures: Int) = min(60_000L shl min(failures - 1, 4), REPEAT_MILLIS)
   }
@@ -125,14 +130,14 @@ internal data class Line(
   /** After something was sent that the friend can answer. */
   internal fun afterSending(time: Long) =
       copy(
-          acceptAt = (time + DAY).takeIf { !isConfirmed && it < repeatUntil },
+          acceptAt = (time + AGAIN).takeIf { !isConfirmed && it < repeatUntil },
           acceptedAt = time,
           failures = 0,
       )
 
   /** Asks for an accept message, at most once a day. */
   internal fun wantsAccept(time: Long) =
-      if (acceptAt == null) copy(acceptAt = max(time, acceptedAt + DAY)) else this
+      if (acceptAt == null) copy(acceptAt = max(time, acceptedAt + AGAIN)) else this
 }
 
 /** Something to put or delete that is not for a friend's eyes: a request, an end, or what is left. */
@@ -152,20 +157,26 @@ internal data class Errand(
     val doneAt: Long = 0,
     val failures: Int = 0,
     val failedAt: Long = 0,
+    /** It asks someone to be a friend. */
+    val isRequest: Boolean = false,
 ) {
   internal fun dueAt(): Long {
-    val wanted = if (doneAt == 0L) 0 else doneAt + DAY
-    return if (failures == 0) wanted else max(wanted, failedAt + Share.pause(failures))
+    val wanted = if (doneAt == 0L) 0 else doneAt + AGAIN
+    return if (failures == 0) wanted else max(wanted, failedAt + Share.pause(failures, failedAt, urgentUntil))
   }
 }
 
 internal const val DAY = 24 * 60 * 60_000L
 
+/** What is repeated "once a day" must be there before the relay lets go of the one before it. */
+internal const val AGAIN = 20 * 60 * 60_000L
+
 /**
  * Decides what is sent to whom, and when. It costs battery to be wrong here, so it knows nothing
  * of Android and is tested with a made-up clock. Not thread safe.
  *
- * @param store must have written the state when it returns, or a key could be used twice
+ * @param store must have written the state when it returns, or a key could be used twice. It throws an
+ *   [IOException] if it can't
  */
 internal class Outbox(
     private val post: Post,
@@ -225,11 +236,16 @@ internal class Outbox(
     stored = from
   }
 
-  /** Writes what has changed. */
-  fun save() {
-    if (state === stored) return
-    store(state)
+  /** Writes what has changed. False if the disk is full, and then nothing may be sent with new keys. */
+  fun save(): Boolean {
+    if (state === stored) return true
+    try {
+      store(state)
+    } catch (_: IOException) {
+      return false
+    }
     stored = state
+    return true
   }
 
   fun edit(change: (Share) -> Share) {
@@ -301,7 +317,11 @@ internal class Outbox(
   fun endAll() {
     stop { true }
     state.lines.forEach(::end)
-    state = state.copy(ended = emptySet())
+    // Nobody may become a friend of a key that is about to be deleted.
+    val requests = state.errands.filter { it.isRequest }
+    state = state.copy(errands = state.errands - requests.toSet(), ended = emptySet())
+    val time = now()
+    requests.forEach { add(Errand(it.friendId, it.relay, it.mailbox, null, time + DAY, time + HOUR)) }
   }
 
   fun add(errand: Errand) {
@@ -380,7 +400,7 @@ internal class Outbox(
   private fun Line.dueAt(): Long? {
     val wanted = acceptAt ?: return null
     if (shares.any { it.friendId == friendId && it.channel == null }) return null
-    return if (failures == 0) wanted else max(wanted, failedAt + Share.pause(failures))
+    return if (failures == 0) wanted else max(wanted, failedAt + Share.pause(failures, failedAt, urgentUntil))
   }
 
   private fun Line.isDue(time: Long) = dueAt()?.let { it <= time } == true
@@ -440,8 +460,7 @@ internal class Outbox(
   private fun send(line: Line, body: ByteArray, seconds: Long, isPosition: Boolean): Boolean {
     val sealed = line.sending.seal(body)
     editLine(line.friendId) { it.copy(sending = sealed.next) }
-    save()
-    return post.put(line.relay, line.sending.mailbox, sealed.message, seconds, isPosition)
+    return save() && post.put(line.relay, line.sending.mailbox, sealed.message, seconds, isPosition)
   }
 
   private fun sendAccept(line: Line): Boolean {
@@ -462,8 +481,8 @@ internal class Outbox(
     val line = line(friendId) ?: return
     val time = now()
     if (time - line.checkedAt < HOUR) return
-    val answer = post.get(line.theirs.relay, line.theirs.mailbox) ?: return
-    if (answer.message != null && Reading.isEnd(answer.message, line.theirs.endProof)) onEnded(friendId)
+    val answer = post.get(line.theirs.relay, line.theirs.mailbox)
+    if (answer?.message != null && Reading.isEnd(answer.message, line.theirs.endProof)) onEnded(friendId)
     else editLine(friendId) { it.copy(checkedAt = time) }
   }
 
@@ -472,11 +491,11 @@ internal class Outbox(
     var isOver = false
     var worked = true
     if (errand.doneAt > 0 && errand.theirs != null) {
-      val answer = post.get(errand.theirs.relay, errand.theirs.mailbox)
-      if (answer == null) worked = false
-      else isOver = answer.message != null && Reading.isEnd(answer.message, errand.theirs.endProof)
+      // Their relay may be gone for good, which is no reason to stop telling the friend.
+      val message = post.get(errand.theirs.relay, errand.theirs.mailbox)?.message
+      isOver = message != null && Reading.isEnd(message, errand.theirs.endProof)
     }
-    if (worked && !isOver) {
+    if (!isOver) {
       worked =
           if (errand.message == null) post.delete(errand.relay, errand.mailbox)
           else {

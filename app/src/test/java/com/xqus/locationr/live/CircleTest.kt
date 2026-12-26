@@ -2,6 +2,7 @@ package com.xqus.locationr.live
 
 import com.xqus.locationr.vault.Friend
 import com.xqus.locationr.vault.Friend.Stage
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -92,6 +93,7 @@ class CircleTest {
     val server = relays.getOrPut(relay) { TestRelay() }
     val book = TestBook()
     var isOnline = true
+    var isDiskFull = false
     var disk = Outbox.State()
     var outbox = newOutbox()
     var circle = newCircle()
@@ -127,6 +129,7 @@ class CircleTest {
             LatePost(),
             {
               book.write()
+              if (isDiskFull) throw IOException()
               disk = it
             },
         ) {
@@ -162,6 +165,10 @@ class CircleTest {
       outbox.work()
     }
 
+    /** Where a request to this phone is, if the code has not changed. */
+    fun requestBox() =
+        book.token?.let { Friendship.requestMailbox(it.token, book.identity().publicKey).toBase64Url() }
+
     fun invite() = Invite(book.identity().publicKey, circle.code(relay).token, relay, name)
 
     fun ask(other: Phone): Circle.Asked =
@@ -172,7 +179,6 @@ class CircleTest {
       for (look in circle.looks(relay)) {
         relays.getValue(look.relay).get(look.mailbox)?.message?.let { circle.onRequest(look, it) }
       }
-      book.requests().filter { it.isApproved }.forEach { approve(it) }
       var seen: LivePosition? = null
       for (source in circle.sources()) {
         val server = relays.getValue(source.friend.relay)
@@ -186,6 +192,7 @@ class CircleTest {
           }
         }
       }
+      book.requests().filter { it.isApproved && !circle.isNotYet(it) }.forEach { approve(it) }
       outbox.work()
       return seen
     }
@@ -662,6 +669,138 @@ class CircleTest {
     ann.look()
     bob.look()
     assertFriends()
+  }
+
+  @Test
+  fun `a request left over from both asking is not asked about again`() {
+    higher.invite()
+    lower.ask(higher)
+    higher.ask(lower)
+    higher.look()
+    // The answer is there, and the other request has not been deleted yet.
+    lower.look()
+    lower.look()
+    assertTrue(lower.book.requests().isEmpty())
+    assertFriends()
+    assertTrue(both.all { phone -> phone.server.boxes.keys.none { it == phone.requestBox() } })
+    assertShares(lower.also { it.share(higher) }, higher)
+  }
+
+  @Test
+  fun `when both asked and one request was lost, the other counts after a day`() {
+    lower.ask(higher)
+    // It was never read, for the code had run out.
+    higher.server.boxes.clear()
+    now += HOUR
+    higher.ask(lower)
+    lower.look()
+    assertEquals(Stage.Asked, lower.friend(higher)?.stage)
+    now += DAY
+    lower.look()
+    higher.look()
+    assertFriends()
+    assertShares(lower.also { it.share(higher) }, higher)
+  }
+
+  @Test
+  fun `taking back the own request leaves that of the friend to answer`() {
+    lower.ask(higher)
+    higher.server.boxes.clear()
+    higher.ask(lower)
+    lower.look()
+    lower.remove(higher)
+    assertFalse(lower.book.requests().single().isApproved)
+  }
+
+  @Test
+  fun `friends from version 1 have no time limit`() {
+    beOldFriends()
+    lower.open()
+    repeat(40) {
+      now += DAY
+      lower.move()
+    }
+    higher.open()
+    higher.look()
+    now += 40 * DAY
+    higher.open()
+    assertEquals(Stage.Friend, higher.friend(lower)?.stage)
+    higher.move()
+    lower.look()
+    assertFriends()
+  }
+
+  @Test
+  fun `a friend's relay that is gone costs little`() {
+    befriend()
+    ann.share(bob)
+    now += 2 * HOUR
+    bob.server.isUp = false
+    assertTrue(requestsWhileMoving(ann, bob, HOUR) <= 1)
+    ann.remove(bob)
+    now += DAY + HOUR
+    assertTrue(requestsWhileMoving(ann, bob, DAY) <= 2)
+    // The friend can still hear about it on the relay that works.
+    assertTrue(ann.server.boxes.values.any { it.second > now })
+  }
+
+  @Test
+  fun `a request to move does not hammer a relay that is gone`() {
+    beOldFriends()
+    higher.server.isUp = false
+    lower.open()
+    now += 2 * DAY
+    assertTrue(requestsWhileMoving(lower, higher, DAY) <= 4)
+  }
+
+  private fun requestsWhileMoving(phone: Phone, to: Phone, millis: Long): Int {
+    val before = to.server.requests
+    repeat((millis / MINUTE).toInt()) {
+      now += MINUTE
+      phone.move()
+    }
+    return to.server.requests - before
+  }
+
+  @Test
+  fun `starting over takes back what was asked`() {
+    beOldFriends()
+    lower.open()
+    assertFalse(higher.server.boxes.isEmpty())
+    lower.outbox.endAll()
+    lower.outbox.work()
+    assertTrue(higher.server.boxes.isEmpty() && lower.outbox.state.errands.isEmpty())
+  }
+
+  @Test
+  fun `the asker's clock does not matter`() {
+    val invite = bob.invite()
+    now -= 40 * DAY
+    ann.circle.ask(invite, "Bob", ann.relay, "Ann")
+    ann.outbox.work()
+    val sent = bob.server.boxes.toMap()
+    now += 40 * DAY
+    sent.forEach { (box, message) -> bob.server.boxes[box] = message.first to now + DAY }
+    bob.look()
+    bob.open()
+    bob.approve()
+    bob.open()
+    assertEquals(Stage.Friend, bob.friend(ann)?.stage)
+  }
+
+  @Test
+  fun `nothing is sent with keys that could not be stored`() {
+    befriend()
+    ann.share(bob)
+    ann.move()
+    val before = ann.server.boxes.toMap()
+    ann.isDiskFull = true
+    now += 2 * MINUTE
+    ann.move()
+    assertEquals(before, ann.server.boxes.toMap())
+    ann.isDiskFull = false
+    ann.restart()
+    assertShares(ann, bob)
   }
 
   /** Whatever was written last, the phones find each other again and no key is used twice. */

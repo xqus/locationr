@@ -133,7 +133,7 @@ internal fun AskPage(friends: Friends, invite: Invite, onBack: () -> Unit, onDon
 internal fun WaitingPage(friends: Friends, friend: Friend, onBack: () -> Unit) =
     SubPage(friend.name, onBack) {
       val scope = rememberCoroutineScope()
-      LookOften(friends) { fetch() }
+      LookOften(friends) { fetch(friend) }
       ShareCard {
         Badge(stringResource(R.string.waiting_for, friend.name), Tone.Lake, R.drawable.ic_clock)
         if (isUnsent(friends, friend)) {
@@ -171,7 +171,7 @@ private fun isUnsent(friends: Friends, friend: Friend): Boolean {
 /** Someone with the same name is a friend already, so this is another phone. */
 private fun sameName(friends: Friends, incoming: Incoming): Friend? =
     friends.friends.firstOrNull {
-      it.id != incoming.friendId && it.name.equals(incoming.request.name, ignoreCase = true)
+      it.id != incoming.friendId && it.name.trim().equals(incoming.request.name.trim(), ignoreCase = true)
     }
 
 /** In the list of friends. With another phone of the same name, the user must open it first. */
@@ -189,7 +189,7 @@ internal fun RequestCard(friends: Friends, incoming: Incoming, onOpen: () -> Uni
     Avatar(name, Kit.summitSoft)
     Column {
       Text(name, style = Kit.rowTitle)
-      Text(stringResource(R.string.asked, day(incoming.madeAt)), style = Kit.caption)
+      Text(stringResource(R.string.asked, day(incoming.receivedAt)), style = Kit.caption)
     }
   }
   if (sameName(friends, incoming) != null || incoming.request.name.isBlank()) {
@@ -209,7 +209,7 @@ internal fun RequestCard(friends: Friends, incoming: Incoming, onOpen: () -> Uni
             when (friends.approve(incoming, name)) {
               Circle.Approved.Friends -> {}
               Circle.Approved.Cancelled -> onOpen()
-              null -> hasFailed = true
+              Circle.Approved.NotYet, null -> hasFailed = true
             }
             isBusy = false
           }
@@ -258,7 +258,7 @@ internal fun RequestPage(
               Avatar(name, Kit.summitSoft, 48)
               Column {
                 Text(stringResource(R.string.wants_to_be_friend, name), style = Kit.rowTitle)
-                Text(stringResource(R.string.asked, day(incoming.madeAt)), style = Kit.caption)
+                Text(stringResource(R.string.asked, day(incoming.receivedAt)), style = Kit.caption)
               }
             }
             if (incoming.request.name.isBlank()) {
@@ -295,7 +295,7 @@ internal fun RequestPage(
                     when (friends.approve(incoming, typed.trim())) {
                       Circle.Approved.Friends -> answer = Answer.Approved
                       Circle.Approved.Cancelled -> answer = Answer.Cancelled
-                      null -> hasFailed = true
+                      Circle.Approved.NotYet, null -> hasFailed = true
                     }
                     isBusy = false
                   }

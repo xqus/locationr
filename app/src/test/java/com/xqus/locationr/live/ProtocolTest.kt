@@ -34,6 +34,10 @@ class ProtocolTest {
           "fbbf40dc3cb7ce9a4db2f8788fa12ca00fb2dff732a679338ac8cce99e350c21d0d86e4b0a8d16d216e83358"
 
   @Test
+  fun `names have nothing that can't be seen`() =
+      assertEquals("Kari Nord", cleanName(" \u202eKari\u200b Nord\u2060\n"))
+
+  @Test
   fun `both phones arrive at the keys of the test vector`() {
     val sending = Protocol.channels(alice, bob.publicKey).toFriend
     val receiving = Protocol.channels(bob, alice.publicKey).fromFriend
