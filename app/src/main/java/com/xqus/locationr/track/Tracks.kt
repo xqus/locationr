@@ -21,7 +21,7 @@ data class Leg(val travel: Travel, val points: List<TrackPoint>) {
     get() = points.zipWithNext { a, b -> distanceMeters(a, b) }.sum()
 }
 
-data class Summary(val legs: List<Leg>, val points: List<TrackPoint>) {
+data class Summary(val legs: List<Leg>, val points: List<TrackPoint>, val bubbles: List<Bubble> = emptyList()) {
   val footMeters = legs.filter { it.travel == Travel.Foot }.sumOf { it.meters }
   val vehicleMeters = legs.filter { it.travel == Travel.Vehicle }.sumOf { it.meters }
 
@@ -44,6 +44,17 @@ object Tracks {
   private const val WINDOW = 2
 
   fun summarize(points: List<TrackPoint>): Summary = summarizeSettled(Stays.settle(points))
+
+  /**
+   * The movements and stays since [from]. A stay that began before counts from then on.
+   *
+   * @param now when the recorder is running, the time until which the last position holds
+   */
+  fun summarize(points: List<TrackPoint>, from: Long, now: Long?): Summary {
+    val stays = Stays.find(points, now)
+    return summarizeSettled(Stays.settle(points, stays).filter { it.timeMillis >= from })
+        .copy(bubbles = Bubbles.of(stays.map { it.stay }, from))
+  }
 
   /** For positions that have been through [Stays.settle]. */
   fun summarizeSettled(points: List<TrackPoint>): Summary {

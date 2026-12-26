@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -21,8 +22,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.gson.JsonArray
 import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.geo.Grid
+import com.xqus.locationr.track.Bubble
+import com.xqus.locationr.track.Bubbles
 import com.xqus.locationr.track.Hotspot
 import com.xqus.locationr.track.Leg
 import com.xqus.locationr.track.Tracks
@@ -33,8 +37,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -48,18 +55,27 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.eq
 import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.expressions.Expression.interpolate
+import org.maplibre.android.style.expressions.Expression.linear
 import org.maplibre.android.style.expressions.Expression.literal
+import org.maplibre.android.style.expressions.Expression.product
+import org.maplibre.android.style.expressions.Expression.stop
+import org.maplibre.android.style.expressions.Expression.zoom
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.fillAntialias
 import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
+import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
+import org.maplibre.android.style.layers.PropertyFactory.iconImage
+import org.maplibre.android.style.layers.PropertyFactory.iconOffset
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
@@ -85,6 +101,7 @@ import org.maplibre.geojson.Polygon
 private const val STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 private const val TRACK_SOURCE = "tracks"
 private const val SQUARE_SOURCE = "squares"
+private const val BUBBLE_SOURCE = "bubbles"
 private const val MARKER_SOURCE = "markers"
 private const val ZONE_SOURCE = "zones"
 private const val ZONE_NAME_SOURCE = "zone-names"
@@ -92,11 +109,21 @@ private const val ZONE_NAME_SOURCE = "zone-names"
 /** Half of what is seen around the middle, so that the circle fits on a small phone. */
 private const val FOCUS_DP = 100.0
 
+/** From this zoom on the bubbles have their full size and tell the time. */
+private const val BUBBLE_ZOOM = 12.0
+private const val FAR_ZOOM = 4.0
+private const val FAR_SCALE = 0.2
+
+/** The times of more places would not fit on the map. */
+private const val MAX_TIMES = 100
+
 /** What to draw, from bottom to top. */
 data class MapContent(
     val zones: List<Zone> = emptyList(),
     val squares: List<Hotspot> = emptyList(),
     val legs: List<Leg> = emptyList(),
+    /** The stays. The [legs] end at their edges. */
+    val bubbles: List<Bubble> = emptyList(),
     val markers: List<Marker> = emptyList(),
     /** Latitudes and longitudes the first view should hold. */
     val fit: List<Pair<Double, Double>> = emptyList(),
@@ -164,6 +191,8 @@ fun TrackMap(
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
   var style by remember { mutableStateOf<Style?>(null) }
   var fitted by remember { mutableStateOf<Any?>(null) }
+  /** In steps, because the lines are cut anew for each. */
+  var zoomStep by remember { mutableDoubleStateOf(3.0) }
 
   val side = with(density) { insets.side.roundToPx() }
   val top = with(density) { insets.top.roundToPx() }
@@ -219,13 +248,28 @@ fun TrackMap(
 
   AndroidView({ view }, modifier)
 
+  val times = remember { BubbleTimes(context) }
   LaunchedEffect(style, content) {
     val loadedStyle = style ?: return@LaunchedEffect
     loadedStyle.getSourceAs<GeoJsonSource>(ZONE_SOURCE)?.setGeoJson(circles(content.zones))
     loadedStyle.getSourceAs<GeoJsonSource>(ZONE_NAME_SOURCE)?.setGeoJson(names(content.zones))
-    loadedStyle.getSourceAs<GeoJsonSource>(TRACK_SOURCE)?.setGeoJson(Tracks.toGeoJson(content.legs))
+    for (bubble in content.bubbles.take(MAX_TIMES)) {
+      val time = bubbleTime(bubble)
+      if (loadedStyle.getImage(time) == null) loadedStyle.addImage(time, times.draw(bubble))
+    }
+    loadedStyle.getSourceAs<GeoJsonSource>(BUBBLE_SOURCE)?.setGeoJson(bubbles(content.bubbles))
     loadedStyle.getSourceAs<GeoJsonSource>(SQUARE_SOURCE)?.setGeoJson(squares(content.squares))
     loadedStyle.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(markers(content.markers))
+  }
+
+  LaunchedEffect(style, content.legs, content.bubbles, zoomStep.takeIf { content.bubbles.isNotEmpty() }) {
+    val loadedStyle = style ?: return@LaunchedEffect
+    val lines =
+        withContext(Dispatchers.Default) {
+          val metersPerDp = metersPerDp(latitude = 0.0, zoomStep) * bubbleScale(zoomStep)
+          Tracks.toGeoJson(Bubbles.cut(content.legs, content.bubbles, metersPerDp))
+        }
+    loadedStyle.getSourceAs<GeoJsonSource>(TRACK_SOURCE)?.setGeoJson(lines)
   }
 
   LaunchedEffect(style, showPosition) {
@@ -251,6 +295,7 @@ fun TrackMap(
     val loadedMap = map
     fun tell() {
       val target = loadedMap?.cameraPosition?.target ?: return
+      zoomStep = (loadedMap.cameraPosition.zoom * 4).roundToInt() / 4.0
       currentOnView?.invoke(MapCenter(target.latitude, target.longitude, loadedMap.cameraPosition.zoom))
     }
     val listener = MapLibreMap.OnCameraMoveListener { tell() }
@@ -356,10 +401,31 @@ private fun circles(zones: List<Zone>) =
         },
     )
 
+private fun bubbleScale(zoom: Double) =
+    FAR_SCALE + (1 - FAR_SCALE) * ((zoom - FAR_ZOOM) / (BUBBLE_ZOOM - FAR_ZOOM)).coerceIn(0.0, 1.0)
+
+private fun bubbles(bubbles: List<Bubble>) =
+    FeatureCollection.fromFeatures(
+        bubbles.mapIndexed { i, bubble ->
+          Feature.fromGeometry(Point.fromLngLat(bubble.longitude, bubble.latitude)).apply {
+            addNumberProperty("radius", bubble.radiusDp)
+            if (i < MAX_TIMES) {
+              addStringProperty("time", bubbleTime(bubble))
+              addBooleanProperty("fits", BubbleTimes.fits(bubble))
+              // The pill beside a small bubble begins 6 dp from its edge.
+              addProperty("offset", JsonArray().apply { add(bubble.radiusDp + 6); add(0) })
+            }
+          }
+        },
+    )
+
+/** On the top edge, because the time of a stay may be in the middle. */
 private fun names(zones: List<Zone>) =
     FeatureCollection.fromFeatures(
         zones.map {
-          Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply { addStringProperty("label", it.name) }
+          Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude + it.radiusMeters / 111_195.0)).apply {
+            addStringProperty("label", it.name)
+          }
         },
     )
 
@@ -414,6 +480,40 @@ private fun Style.addHistoryLayers() {
               lineJoin(Property.LINE_JOIN_ROUND),
           ),
   )
+  addSource(GeoJsonSource(BUBBLE_SOURCE))
+  addLayer(
+      CircleLayer("bubbles", BUBBLE_SOURCE)
+          .withProperties(
+              circleColor(Kit.trail.toArgb()),
+              circleOpacity(0.2f),
+              circleRadius(
+                  interpolate(
+                      linear(),
+                      zoom(),
+                      stop(FAR_ZOOM, product(get("radius"), literal(FAR_SCALE))),
+                      stop(BUBBLE_ZOOM, get("radius")),
+                  ),
+              ),
+              circleStrokeColor(Kit.trail.toArgb()),
+              circleStrokeWidth(2f),
+          ),
+  )
+  addLayer(
+      SymbolLayer("bubble-times", BUBBLE_SOURCE)
+          .withFilter(eq(get("fits"), literal(true)))
+          .withProperties(iconImage(get("time")))
+          .apply { minZoom = BUBBLE_ZOOM.toFloat() },
+  )
+  addLayer(
+      SymbolLayer("bubble-times-beside", BUBBLE_SOURCE)
+          .withFilter(eq(get("fits"), literal(false)))
+          .withProperties(
+              iconImage(get("time")),
+              iconAnchor(Property.ICON_ANCHOR_LEFT),
+              iconOffset(get("offset")),
+          )
+          .apply { minZoom = BUBBLE_ZOOM.toFloat() },
+  )
   addSource(GeoJsonSource(ZONE_NAME_SOURCE))
   addLayer(
       SymbolLayer("zone-names", ZONE_NAME_SOURCE)
@@ -424,6 +524,8 @@ private fun Style.addHistoryLayers() {
               textColor(Kit.ink.toArgb()),
               textHaloColor(Kit.surfaceRaised.toArgb()),
               textHaloWidth(1.5f),
+              textAnchor(Property.TEXT_ANCHOR_BOTTOM),
+              textOffset(arrayOf(0f, -0.2f)),
           ),
   )
   addSource(GeoJsonSource(MARKER_SOURCE))

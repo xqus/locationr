@@ -109,8 +109,8 @@ fun MapScreen(
     if (!history.isRead) return@LaunchedEffect
     summary =
         withContext(Dispatchers.Default) {
-          val from = period.startMillis()
-          Tracks.summarize(history.points.filter { it.timeMillis >= from })
+          val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
+          Tracks.summarize(history.points, period.startMillis(), now)
         }
   }
   val hotspots by
@@ -249,11 +249,15 @@ private fun routes(summary: Summary, history: History): MapContent {
           .filter { from != null && it.timeMillis >= from && it.hasPosition }
           .map { Marker(it.latitude, it.longitude, Marker.Kind.Post, it.label) }
   // A position without a line can be a false first fix, so it counts only if there is no line.
-  val shown = summary.legs.flatMap { it.points }.ifEmpty { summary.points }
+  val shown =
+      (summary.legs.flatMap { it.points }.map { it.latitude to it.longitude } +
+              summary.bubbles.map { it.latitude to it.longitude })
+          .ifEmpty { summary.points.map { it.latitude to it.longitude } }
   return MapContent(
       legs = summary.legs,
       markers = peaks + posts,
-      fit = shown.map { it.latitude to it.longitude },
+      bubbles = summary.bubbles,
+      fit = shown,
   )
 }
 

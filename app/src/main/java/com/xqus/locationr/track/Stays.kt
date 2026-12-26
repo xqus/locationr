@@ -80,8 +80,9 @@ object Stays {
    * The same positions, but those recorded during a stay are all in its middle. A phone that lies
    * still reports places all around it, which is neither a walk nor a visit to the next street.
    */
-  fun settle(points: List<TrackPoint>): List<TrackPoint> {
-    val stays = find(points, now = null)
+  fun settle(points: List<TrackPoint>): List<TrackPoint> = settle(points, find(points, now = null))
+
+  internal fun settle(points: List<TrackPoint>, stays: List<Found>): List<TrackPoint> {
     if (stays.isEmpty()) return points
     val settled = points.toMutableList()
     for (found in stays) {

@@ -7,6 +7,8 @@ import com.xqus.locationr.vault.Post
 import com.xqus.locationr.vault.TrackPoint
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Debug builds only: fills the vault with made-up days, to look at the screens. */
 class DemoReceiver : BroadcastReceiver() {
@@ -47,6 +49,18 @@ class DemoReceiver : BroadcastReceiver() {
     go(at(1, 12), 60.37747 to 5.38713, 60.41121 to 5.36135, 100)
     go(at(1, 14), 60.41121 to 5.36135, home, 70)
     go(at(0, 0, 5), home, 60.3850 to 5.3335, 2)
+    // Two stays today, with positions that jump about, and a walk between them.
+    val now = System.currentTimeMillis()
+    fun stay(start: Long, minutes: Int, place: Pair<Double, Double>) {
+      for (i in 0 until minutes / 3) {
+        val away = 70.0 * ((i * 7) % 10) / 10
+        add(start + i * 180_000L, place.first + away * sin(i * 2.4) / 111_195, place.second + away * cos(i * 2.4) / 55_000)
+      }
+    }
+    val cafe = 60.3905 to 5.3250
+    stay(now - 185 * 60_000L, 130, home)
+    go(now - 55 * 60_000L, home, cafe, 15)
+    stay(now - 39 * 60_000L, 39, cafe)
     vault.addPost(Post("ÆIN", 14, at(1, 13, 10), 60.3990, 5.3700))
   }
 }
