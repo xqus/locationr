@@ -11,6 +11,8 @@ import com.xqus.locationr.vault.TrackPoint
 import java.io.File
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -156,6 +158,16 @@ class InsightsTest {
     val long = insights(point(at(21, 12), 60.39, 5.32), point(at(21, 12, 20), 60.41, 5.32))
     fun cells(insights: Insights) = insights.cities.values.single().cells.size
     assertTrue(cells(long) > cells(short))
+  }
+
+  @Test
+  fun aPhoneThatLiesStillCoversOneSquare() {
+    val points =
+        List(40) { i ->
+          point(at(21, 12) + i * 180_000L, 60.39 + 60 * sin(i * 2.4) / 111_195, 5.32 + 60 * cos(i * 2.4) / 54_900)
+        }
+    assertEquals(1, Insights.of(points, geo, null, zone).cities.values.single().cells.size)
+    assertEquals(1, Hotspots.of(points, geo, null).squares.size)
   }
 
   @Test

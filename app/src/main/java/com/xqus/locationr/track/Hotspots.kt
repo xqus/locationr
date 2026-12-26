@@ -35,8 +35,9 @@ class Hotspots(val squares: List<Hotspot>, val areas: List<Pair<String, Long>>) 
         zones: List<Zone> = emptyList(),
     ): Hotspots {
       val time = HashMap<Long, Long>()
-      points.forEachIndexed { i, point ->
-        val next = points.getOrNull(i + 1)
+      val settled = Stays.settle(points)
+      settled.forEachIndexed { i, point ->
+        val next = settled.getOrNull(i + 1)
         val until =
             when {
               next == null -> now

@@ -52,15 +52,20 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
   val access = rememberLocationAccess()
   val friends = rememberFriends(vault)
   var tab by remember { mutableStateOf(Tab.Map) }
+  var section by remember { mutableStateOf(Section.Countries) }
   BackHandler(tab != Tab.Map) { tab = Tab.Map }
 
   Box(Modifier.fillMaxSize().background(Kit.surface)) {
     when (tab) {
       Tab.Map -> MapScreen(history, access, friends, onLock, onDeleteEverything)
       Tab.Timeline -> TimelineScreen(history)
-      Tab.Places -> PlacesScreen(history, access)
+      Tab.Places -> PlacesScreen(history, access, section) { section = it }
       Tab.Scan -> ScanScreen(history, vault, access) { tab = Tab.Timeline }
-      Tab.Share -> ShareScreen(history)
+      Tab.Share -> 
+          ShareScreen(history) {
+            section = Section.Zones
+            tab = Tab.Places
+          }
     }
     BottomNav(tab, Modifier.align(Alignment.BottomCenter)) { tab = it }
   }

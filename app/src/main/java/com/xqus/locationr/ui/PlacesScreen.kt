@@ -39,11 +39,12 @@ import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.distanceMeters
 import kotlin.math.cos
 
-private enum class Section(val label: Int) {
+enum class Section(val label: Int) {
   Countries(R.string.countries),
   Coverage(R.string.coverage),
   Mountains(R.string.mountains),
   Cities(R.string.cities),
+  Zones(R.string.zones),
 }
 
 private enum class Scope(val label: Int) {
@@ -53,11 +54,10 @@ private enum class Scope(val label: Int) {
 }
 
 @Composable
-fun PlacesScreen(history: History, access: LocationAccess) {
+fun PlacesScreen(history: History, access: LocationAccess, section: Section, onSection: (Section) -> Unit) {
   val here = rememberHere(history, access)
-  var section by remember { mutableStateOf(Section.Countries) }
   Page {
-    Segmented(Section.entries.map { it to stringResource(it.label) }, section) { section = it }
+    Segmented(Section.entries.map { it to stringResource(it.label) }, section, onSection)
     val geo = history.geo
     val insights = history.insights
     if (geo == null || insights == null) {
@@ -68,6 +68,7 @@ fun PlacesScreen(history: History, access: LocationAccess) {
         Section.Coverage -> Coverage(geo, insights, here)
         Section.Mountains -> Mountains(geo, insights, here)
         Section.Cities -> Cities(geo, insights)
+        Section.Zones -> Zones(history, insights)
       }
     }
   }

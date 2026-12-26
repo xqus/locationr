@@ -10,19 +10,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.ceil
 
-/** Time spent in one place. */
-data class Stay(
-    val latitude: Double,
-    val longitude: Double,
-    val start: Long,
-    val end: Long,
-    /** The user is still there, as far as the recorder knows. */
-    val isOngoing: Boolean = false,
-) {
-  val millis: Long
-    get() = end - start
-}
-
 /** A place that was stayed at, perhaps many times. */
 class Spot(val latitude: Double, val longitude: Double, val stays: List<Stay>, zone: ZoneId) {
   val millis = stays.sumOf { it.millis }
@@ -79,21 +66,16 @@ class Insights(
   companion object {
     const val PRIVATE_METERS = 500.0
     const val PEAK_METERS = 150.0
-    private const val STAY_METERS = 120.0
     private const val SPOT_METERS = 200.0
-    private const val STAY_MILLIS = 10 * 60_000L
 
     /** Faster than any train, so in the air. */
     private const val FLYING_KMH = 350.0
-
-    /** Between positions further apart than this the way is unknown. */
-    private const val GAP_METERS = 5_000.0
 
     /**
      * @param now when the recorder is running, the time until which the last position holds
      */
     fun of(points: List<TrackPoint>, geo: Geo, now: Long?, zone: ZoneId = ZoneId.systemDefault()): Insights {
-      val stays = findStays(points, now)
+      val stays = Stays.find(points, now).map { it.stay }
       val spots = spots(stays, zone)
       val home = spots.maxByOrNull { it.nightMillis }?.takeIf { it.nightMillis >= 3 * HOUR }
       val work = spots.filter { it !== home && it.workdayCount >= 3 }.maxByOrNull { it.workdayCount }
@@ -101,9 +83,10 @@ class Insights(
       val guess = if (home == null) spots.maxByOrNull { it.millis } else null
 
       val seen = Seen(geo, zone)
-      points.forEachIndexed { i, point ->
-        val next = points.getOrNull(i + 1)?.takeIf { !it.startsNewTrack }
-        val previous = points.getOrNull(i - 1)?.takeIf { !point.startsNewTrack }
+      val track = Stays.settle(points)
+      track.forEachIndexed { i, point ->
+        val next = track.getOrNull(i + 1)?.takeIf { !it.startsNewTrack }
+        val previous = track.getOrNull(i - 1)?.takeIf { !point.startsNewTrack }
         val isFlying =
             listOfNotNull(previous?.let { kmh(it, point) }, next?.let { kmh(point, it) })
                 .let { speeds -> speeds.size == 2 && speeds.all { it > FLYING_KMH } }
@@ -111,9 +94,11 @@ class Insights(
         // A road can pass below a summit, so only slow positions reach one.
         val isSlow = listOfNotNull(previous?.let { kmh(it, point) }, next?.let { kmh(point, it) }).any { it < 15 }
         seen.add(point.latitude, point.longitude, point.timeMillis, canReachSummit = isSlow)
+        // The middle of a long rest can lie below the summit that was visited during it.
+        if (isSlow) seen.reach(points[i].latitude, points[i].longitude, point.timeMillis)
         if (next == null) return@forEachIndexed
         val meters = distanceMeters(point, next)
-        if (meters > GAP_METERS || kmh(point, next) > FLYING_KMH) return@forEachIndexed
+        if (meters > Stays.GAP_METERS || kmh(point, next) > FLYING_KMH) return@forEachIndexed
         val steps = ceil(meters / 100).toInt()
         for (step in 1 until steps) {
           val part = step.toDouble() / steps
@@ -139,52 +124,6 @@ class Insights(
               seen.cities.mapValues { (city, days) -> CityVisit(days.toVisit(), seen.cityCells.getValue(city)) },
           peaks = seen.peaks,
       )
-    }
-
-    internal fun findStays(points: List<TrackPoint>, now: Long?): List<Stay> {
-      val stays = ArrayList<Stay>()
-      var i = 0
-      while (i < points.size) {
-        val first = points[i]
-        var j = i + 1
-        while (j < points.size && !points[j].startsNewTrack && distanceMeters(first, points[j]) <= STAY_METERS) j++
-        val next = points.getOrNull(j)
-        val end =
-            when {
-              next == null -> now ?: points[j - 1].timeMillis
-              // The recorder is quiet while the phone lies still, so the next position ends the stay,
-              // unless the phone was off or paused in between.
-              next.startsNewTrack || distanceMeters(points[j - 1], next) > GAP_METERS -> points[j - 1].timeMillis
-              else -> next.timeMillis
-            }
-        if (end - first.timeMillis < STAY_MILLIS) {
-          i++
-          continue
-        }
-        val cluster = points.subList(i, j)
-        val stay =
-            Stay(
-                cluster.map { it.latitude }.average(),
-                cluster.map { it.longitude }.average(),
-                first.timeMillis,
-                end,
-                isOngoing = next == null && now != null,
-            )
-        val last = stays.lastOrNull()
-        // One stray position should not split a stay in two.
-        if (
-            last != null &&
-                !first.startsNewTrack &&
-                stay.start - last.end < STAY_MILLIS &&
-                distanceMeters(last.latitude, last.longitude, stay.latitude, stay.longitude) < STAY_METERS
-        ) {
-          stays[stays.size - 1] = last.copy(end = stay.end, isOngoing = stay.isOngoing)
-        } else {
-          stays += stay
-        }
-        i = j
-      }
-      return stays
     }
 
     private fun spots(stays: List<Stay>, zone: ZoneId): List<Spot> {
@@ -229,15 +168,26 @@ class Insights(
     val cityCells = HashMap<Int, HashSet<Long>>()
     val peaks = HashMap<Int, Long>()
 
+    private fun answer(cell: Long) =
+        answers.getOrPut(cell) {
+          val y = Grid.centerLatitude(cell)
+          val x = Grid.centerLongitude(cell)
+          // The far corner of a square is 230 m from its middle.
+          Answer(geo.where(y, x), geo.cityAt(y, x), geo.peaksNear(y, x, PEAK_METERS + 230))
+        }
+
+    fun reach(latitude: Double, longitude: Double, time: Long) {
+      for (index in answer(Grid.cell(latitude, longitude)).peaks) {
+        val peak = geo.peaks[index]
+        if (distanceMeters(latitude, longitude, peak.latitude, peak.longitude) <= PEAK_METERS) {
+          peaks.putIfAbsent(index, time)
+        }
+      }
+    }
+
     fun add(latitude: Double, longitude: Double, time: Long, canReachSummit: Boolean) {
       val cell = Grid.cell(latitude, longitude)
-      val answer =
-          answers.getOrPut(cell) {
-            val y = Grid.centerLatitude(cell)
-            val x = Grid.centerLongitude(cell)
-            // The far corner of a square is 230 m from its middle.
-            Answer(geo.where(y, x), geo.cityAt(y, x), geo.peaksNear(y, x, PEAK_METERS + 230))
-          }
+      val answer = answer(cell)
       val seconds = Math.floorDiv(time, 1000L)
       val day = Math.floorDiv(seconds + rules.getOffset(Instant.ofEpochSecond(seconds)).totalSeconds, 86_400L)
       fun HashMap<Int, Days>.note(key: Int) =
@@ -254,14 +204,7 @@ class Insights(
         cities.note(it)
         cityCells.getOrPut(it) { HashSet() } += cell
       }
-      if (canReachSummit) {
-        for (index in answer.peaks) {
-          val peak = geo.peaks[index]
-          if (distanceMeters(latitude, longitude, peak.latitude, peak.longitude) <= PEAK_METERS) {
-            peaks.putIfAbsent(index, time)
-          }
-        }
-      }
+      if (canReachSummit) reach(latitude, longitude, time)
     }
   }
 }

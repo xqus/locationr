@@ -3,6 +3,8 @@ package com.xqus.locationr
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.Travel
 import com.xqus.locationr.vault.TrackPoint
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,6 +73,35 @@ class TracksTest {
     val landed = before.last().copy(latitude = 65.0, timeMillis = before.last().timeMillis + 5_400_000)
     val summary = Tracks.summarize(before + landed + north(10, 80.0, landed))
     assertEquals(listOf(Travel.Foot, Travel.Vehicle, Travel.Foot), summary.legs.map { it.travel })
+  }
+
+  @Test
+  fun `a phone that lies still walks nowhere`() {
+    val walk = north(20, 80.0)
+    val end = walk.last()
+    // Two hours at the end of the walk, with positions up to 60 m off to all sides.
+    val still =
+        List(40) { i ->
+          end.copy(
+              timeMillis = end.timeMillis + (i + 1) * 180_000L,
+              latitude = end.latitude + 60 * sin(i * 2.4) / 111_195,
+              longitude = end.longitude + 60 * cos(i * 2.4) / 55_600,
+          )
+        }
+    val summary = Tracks.summarize(walk + still)
+    // Where the stay begins is not known to the metre.
+    assertEquals(19 * 80.0, summary.footMeters, 130.0)
+    assertEquals(1, summary.legs.size)
+    assertTrue(Tracks.summarize(still).legs.isEmpty())
+  }
+
+  @Test
+  fun `a quick errand from a stay still counts`() {
+    val home = List(5) { TrackPoint(it * 300_000L, 60.0, 5.0, 5f, Float.NaN, false) }
+    val shop = home.last().copy(timeMillis = home.last().timeMillis + 120_000, latitude = 60.009)
+    val back = List(5) { home[0].copy(timeMillis = shop.timeMillis + 240_000 + it * 300_000L) }
+    val summary = Tracks.summarize(home + shop + back)
+    assertEquals(2000.0, summary.footMeters + summary.vehicleMeters, 10.0)
   }
 
   @Test

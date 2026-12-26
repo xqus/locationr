@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -41,6 +43,7 @@ import com.xqus.locationr.share.CardContent
 import com.xqus.locationr.share.CardTone
 import com.xqus.locationr.share.ShareCard
 import com.xqus.locationr.track.Insights
+import com.xqus.locationr.track.Stays
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.Visit
 import com.xqus.locationr.track.withoutPrivate
@@ -54,7 +57,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun ShareScreen(history: History) = Page {
+fun ShareScreen(history: History, onZones: () -> Unit) = Page {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   Headline(stringResource(R.string.share_title))
@@ -73,7 +76,6 @@ fun ShareScreen(history: History) = Page {
   var tone by remember { mutableStateOf(CardTone.Voyage) }
   var hidePrivate by remember { mutableStateOf(true) }
   var showRoutes by remember { mutableStateOf(false) }
-  var showZones by remember { mutableStateOf(false) }
   var drawn by remember { mutableStateOf<Drawn?>(null) }
   var savedUri by remember { mutableStateOf<Uri?>(null) }
   var hasFailed by remember { mutableStateOf(false) }
@@ -119,18 +121,12 @@ fun ShareScreen(history: History) = Page {
     tone = it
   }
   KitCard {
+    ZonesRow(zones.count { it.isPrivate }, onZones)
+    RowDivider()
     Toggle(R.string.hide_private, R.string.hide_private_hint, hidePrivate) { hidePrivate = it }
     RowDivider()
     Toggle(R.string.show_routes, R.string.show_routes_hint, showRoutes) { showRoutes = it }
   }
-  LinkRow(
-      stringResource(R.string.zones),
-      if (zones.isEmpty()) stringResource(R.string.zones_none)
-      else stringResource(R.string.zones_count, zones.size, zones.count { it.isPrivate }),
-  ) {
-    showZones = true
-  }
-  if (showZones) ZonesSheet(history) { showZones = false }
   if (hasFailed) Text(stringResource(R.string.save_failed), style = Kit.body, color = Kit.danger)
   val uri = savedUri?.takeIf { card != null }
   if (uri == null) {
@@ -166,15 +162,34 @@ private class Drawn(val choice: Choice, val bitmap: Bitmap)
 private class Shareable(val zones: List<Zone>, val points: List<TrackPoint>, val countries: Map<Int, Visit>)
 
 private fun shareable(points: List<TrackPoint>, geo: Geo, insights: Insights, zones: List<Zone>): Shareable {
-  val outside = points.withoutPrivate(zones)
+  // Again after settling, because the middle of a stay beside a zone can lie inside it.
+  val outside = Stays.settle(points.withoutPrivate(zones)).withoutPrivate(zones)
   // A country counts only if something outside the private zones was recorded there.
   val countries =
       if (outside.size == points.size) insights.countries else Insights.of(outside, geo, now = null).countries
   return Shareable(zones, outside, countries)
 }
 
+/** Private zones have no switch here, because they are never on a card. */
 @Composable
-fun Toggle(title: Int, hint: Int, isOn: Boolean, onChange: (Boolean) -> Unit) =
+private fun ZonesRow(privateCount: Int, onOpen: () -> Unit) =
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 64.dp).padding(16.dp, 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(Modifier.weight(1f)) {
+        Text(stringResource(R.string.private_zones), style = Kit.label)
+        Text(
+            if (privateCount == 0) stringResource(R.string.private_zones_none)
+            else pluralStringResource(R.plurals.private_zones_count, privateCount, privateCount),
+            style = Kit.caption,
+        )
+      }
+      Text(stringResource(R.string.manage), style = Kit.label, color = Kit.trail)
+    }
+
+@Composable
+private fun Toggle(title: Int, hint: Int, isOn: Boolean, onChange: (Boolean) -> Unit) =
     Row(
         Modifier.fillMaxWidth()
             .toggleable(isOn, role = Role.Checkbox, onValueChange = onChange)
@@ -199,7 +214,7 @@ private fun cardContent(
 ): CardContent {
   val year = LocalDate.now().year
   val start = LocalDate.of(year, 1, 1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-  val summary = Tracks.summarize(source.points.filter { it.timeMillis >= start })
+  val summary = Tracks.summarizeSettled(source.points.filter { it.timeMillis >= start })
   val countries = source.countries.filterValues { it.last >= start }.keys
   val counted = countries.map { geo.countries[it].counted }.filter { it >= 0 }.distinct()
   val foot = Tracks.formatDistance(summary.footMeters)

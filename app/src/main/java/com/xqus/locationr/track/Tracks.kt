@@ -43,7 +43,10 @@ object Tracks {
   /** Steps on each side that vote on the speed, so one bad fix does not split a walk. */
   private const val WINDOW = 2
 
-  fun summarize(points: List<TrackPoint>): Summary {
+  fun summarize(points: List<TrackPoint>): Summary = summarizeSettled(Stays.settle(points))
+
+  /** For positions that have been through [Stays.settle]. */
+  fun summarizeSettled(points: List<TrackPoint>): Summary {
     if (points.isEmpty()) return Summary.Empty
     val legs = ArrayList<Leg>()
     var start = 0
@@ -74,7 +77,8 @@ object Tracks {
         start = i
       }
     }
-    return legs
+    // Nothing is left of the movements during a stay.
+    return legs.filter { it.meters > 0 }
   }
 
   fun toGeoJson(legs: List<Leg>): String = buildString {

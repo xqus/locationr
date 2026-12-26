@@ -336,6 +336,9 @@ private fun squares(squares: List<Hotspot>) =
         },
     )
 
+/** The edge of a private zone is also dashed, for those who don't see the difference. */
+fun zoneColor(isPrivate: Boolean) = if (isPrivate) Kit.lake else Kit.trail
+
 private fun circles(zones: List<Zone>) =
     FeatureCollection.fromFeatures(
         zones.map { zone ->
@@ -346,7 +349,10 @@ private fun circles(zones: List<Zone>) =
                 val angle = 2 * PI * (it % 64) / 64
                 Point.fromLngLat(zone.longitude + east * sin(angle), zone.latitude + north * cos(angle))
               }
-          Feature.fromGeometry(Polygon.fromLngLats(listOf(ring)))
+          Feature.fromGeometry(Polygon.fromLngLats(listOf(ring))).apply {
+            addStringProperty("color", zoneColor(zone.isPrivate).css())
+            addBooleanProperty("private", zone.isPrivate)
+          }
         },
     )
 
@@ -371,8 +377,17 @@ private fun Color.css() = String.format(Locale.ROOT, "#%06X", toArgb() and 0xFFF
 
 private fun Style.addHistoryLayers() {
   addSource(GeoJsonSource(ZONE_SOURCE))
-  addLayer(FillLayer("zones", ZONE_SOURCE).withProperties(fillColor(Kit.lake.toArgb()), fillOpacity(0.12f)))
-  addLayer(LineLayer("zone-edges", ZONE_SOURCE).withProperties(lineColor(Kit.lake.toArgb()), lineWidth(1.5f)))
+  addLayer(FillLayer("zones", ZONE_SOURCE).withProperties(fillColor(get("color")), fillOpacity(0.16f)))
+  addLayer(
+      LineLayer("zone-edges", ZONE_SOURCE)
+          .withFilter(eq(get("private"), literal(false)))
+          .withProperties(lineColor(get("color")), lineWidth(2f)),
+  )
+  addLayer(
+      LineLayer("private-zone-edges", ZONE_SOURCE)
+          .withFilter(eq(get("private"), literal(true)))
+          .withProperties(lineColor(get("color")), lineWidth(2f), lineDasharray(arrayOf(2.5f, 2.5f))),
+  )
   addSource(GeoJsonSource(SQUARE_SOURCE))
   addLayer(
       FillLayer("squares", SQUARE_SOURCE)
@@ -406,7 +421,7 @@ private fun Style.addHistoryLayers() {
               textField(get("label")),
               textFont(arrayOf("Noto Sans Regular")),
               textSize(12f),
-              textColor(Kit.lake.toArgb()),
+              textColor(Kit.ink.toArgb()),
               textHaloColor(Kit.surfaceRaised.toArgb()),
               textHaloWidth(1.5f),
           ),

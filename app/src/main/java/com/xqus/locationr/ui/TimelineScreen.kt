@@ -88,7 +88,7 @@ fun TimelineScreen(history: History) = Page {
   val insights = history.insights
   val zones = history.zones
   var openZone by remember { mutableStateOf<Zone?>(null) }
-  openZone?.let { ZonesSheet(history, it) { openZone = null } }
+  openZone?.let { ZoneSheet(history, it) { openZone = null } }
   val names =
       Names(stringResource(R.string.home), stringResource(R.string.work), stringResource(R.string.unnamed_place))
   val start = span.start(date)
