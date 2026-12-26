@@ -6,7 +6,6 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.xqus.locationr.live.Identity
 import com.xqus.locationr.live.Protocol
-import java.nio.ByteBuffer
 import java.util.UUID
 import javax.crypto.SecretKey
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -193,51 +192,6 @@ class Vault(private val context: Context) {
   @Synchronized
   fun removeFriend(friend: Friend) {
     db.writableDatabase.delete("friends", "id = ?", arrayOf(friend.id))
-  }
-
-  /** The last row of the old app's [table] that [receive] has stored. */
-  @Synchronized
-  fun receivedThrough(table: String): Long =
-      db.readableDatabase.meta("moved_$table")?.let { ByteBuffer.wrap(it).long } ?: 0
-
-  /**
-   * Adds encoded positions or posts from the old app, all of them or none. Works while locked.
-   *
-   * @param through the row of the last one in the old app
-   */
-  @Synchronized
-  fun receive(table: String, rows: List<ByteArray>, through: Long) {
-    require(table == "points" || table == "posts")
-    // Refuse what could not be read back later.
-    rows.forEach { if (table == "points") TrackPoint.decode(it) else Post.decode(it) }
-    // Before the transaction, so that undoing it can't take the key of the recorder's segment along.
-    val segment = checkNotNull(segmentForWriting()) { "The vault was never unlocked" }
-    val database = db.writableDatabase
-    database.beginTransaction()
-    try {
-      for (row in rows) {
-        database.insertOrThrow(
-            table,
-            null,
-            ContentValues().apply {
-              put("segment", segment.id)
-              put("data", Envelope.seal(segment.key, row, segment.id))
-            },
-        )
-      }
-      database.replaceOrThrow(
-          "meta",
-          null,
-          ContentValues().apply {
-            put("name", "moved_$table")
-            put("value", ByteBuffer.allocate(Long.SIZE_BYTES).putLong(through).array())
-          },
-      )
-      database.setTransactionSuccessful()
-    } finally {
-      database.endTransaction()
-    }
-    _changes.value++
   }
 
   /** Deletes the history and its keys. This cannot be undone. */
