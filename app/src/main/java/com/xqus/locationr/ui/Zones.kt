@@ -19,8 +19,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -293,18 +291,7 @@ private fun PrivateSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) =
         Text(stringResource(R.string.private_zone), style = Kit.rowTitle)
         Text(stringResource(if (isOn) R.string.private_zone_on else R.string.private_zone_off), style = Kit.caption)
       }
-      Switch(
-          isOn,
-          onCheckedChange = null,
-          colors =
-              SwitchDefaults.colors(
-                  checkedThumbColor = Kit.surfaceRaised,
-                  checkedTrackColor = Kit.lake,
-                  uncheckedThumbColor = Kit.lineStrong,
-                  uncheckedTrackColor = Kit.surfaceSunken,
-                  uncheckedBorderColor = Kit.lineStrong,
-              ),
-      )
+      LakeSwitch(isOn)
     }
 
 private val RADII = listOf(100, 250, 500, 1000)

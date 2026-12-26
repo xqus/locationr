@@ -35,6 +35,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -93,6 +95,22 @@ fun RoundButton(@DrawableRes icon: Int, description: String, dot: Color? = null,
       // Above the button and its shadow.
       if (dot != null) Dot(dot, Modifier.align(Alignment.TopEnd).zIndex(1f))
     }
+
+/** Only the picture. The row around it can be toggled. */
+@Composable
+fun LakeSwitch(isOn: Boolean) =
+    Switch(
+        isOn,
+        onCheckedChange = null,
+        colors =
+            SwitchDefaults.colors(
+                checkedThumbColor = Kit.surfaceRaised,
+                checkedTrackColor = Kit.lake,
+                uncheckedThumbColor = Kit.lineStrong,
+                uncheckedTrackColor = Kit.surfaceSunken,
+                uncheckedBorderColor = Kit.lineStrong,
+            ),
+    )
 
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) =

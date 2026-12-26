@@ -1,17 +1,29 @@
 package com.xqus.locationr.ui
 
 import android.Manifest
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -25,14 +37,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -47,10 +64,12 @@ import com.xqus.locationr.live.Invite
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.live.Protocol
 import com.xqus.locationr.live.Settings
+import com.xqus.locationr.live.Share
 import com.xqus.locationr.live.toBase64Url
 import com.xqus.locationr.vault.Friend
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.owntracks.android.services.Recorder
 
@@ -126,32 +145,66 @@ fun FriendsSheet(friends: Friends, access: LocationAccess, onShow: (LivePosition
   }
 }
 
+/** A clock that moves the screen past the end of what is shared. */
+@Composable
+private fun rememberNow(): Long {
+  val now by
+      produceState(System.currentTimeMillis()) {
+        while (true) {
+          delay(10_000)
+          value = System.currentTimeMillis()
+        }
+      }
+  return now
+}
+
+@Composable
+private fun until(share: Share): String =
+    if (share.until == Share.OPEN_ENDED) stringResource(R.string.until_you_stop)
+    else stringResource(R.string.until_time, clock(share.until))
+
+/** "17:20", or "midnight". */
+@Composable
+private fun clock(time: Long): String = if (time == midnight()) stringResource(R.string.midnight) else Format.time(time)
+
 @Composable
 private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: () -> Unit) =
     SubPage(stringResource(R.string.friends), onBack) {
-      val shares by friends.live.shares.collectAsStateWithLifecycle()
+      val now = rememberNow()
+      val stored by friends.live.shares.collectAsStateWithLifecycle()
+      val shares = stored.filter { !it.isStopped && it.until > now }.associateBy { it.friendId }
       Text(stringResource(R.string.friends_intro), style = Kit.body)
       if (friends.all.isNotEmpty()) {
+        val count = friends.all.count { shares[it.id]?.isLive == true }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Kit.lakeSoft).padding(16.dp, 8.dp),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+          Text(
+              if (count == 0) stringResource(R.string.sharing_with_none)
+              else pluralStringResource(R.plurals.sharing_with, friends.all.size, count, friends.all.size),
+              Modifier.weight(1f).heightIn(min = 32.dp).wrapContentHeight(),
+              style = Kit.label,
+          )
+          if (shares.isNotEmpty()) {
+            TextButton({ friends.live.stopAll() }) { Text(stringResource(R.string.stop_all), style = Kit.label) }
+          }
+        }
         KitCard {
           friends.all.forEachIndexed { i, friend ->
             if (i > 0) RowDivider()
-            val until = shares.firstOrNull { it.friendId == friend.id && !it.isStopped }?.until
-            val position = friends.positionOf(friend)
-            val status =
-                listOfNotNull(
-                    until?.let { stringResource(R.string.sees_you_until, Format.time(it)) },
-                    position?.let { stringResource(R.string.shares_with_you, age(it, friends.now)) },
-                )
-            PlaceRow(
-                friend.name,
-                R.drawable.ic_friends,
-                Tone.Lake,
-                status.joinToString(" · ").ifEmpty { stringResource(R.string.not_sharing) },
-                isReached = status.isNotEmpty(),
-                onClick = { onOpen(FriendsPage.One(friend.id)) },
+            FriendRow(
+                friend,
+                shares[friend.id],
+                friends.positionOf(friend)?.let { stringResource(R.string.shares_with_you, age(it, friends.now)) }
+                    ?: stringResource(R.string.not_sharing),
+                onOpen = { onOpen(FriendsPage.One(friend.id)) },
+                onStop = { friends.live.stop(friend.id) },
             )
           }
         }
+        Text(stringResource(R.string.friends_note), style = Kit.caption)
       }
       if (friends.settings.relay.isEmpty()) {
         Text(stringResource(R.string.friends_no_relay), style = Kit.body)
@@ -162,7 +215,7 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
         )
         QuietButton(stringResource(R.string.scan_friend), { onOpen(FriendsPage.Scan) }, Modifier.fillMaxWidth())
       } else {
-        PrimaryButton(stringResource(R.string.add_friend), { onOpen(FriendsPage.Code) }, Modifier.fillMaxWidth())
+        QuietButton(stringResource(R.string.add_friend), { onOpen(FriendsPage.Code) }, Modifier.fillMaxWidth())
         Column {
           RowDivider()
           val stats = relayStats(friends)
@@ -170,6 +223,42 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
             onOpen(FriendsPage.RelayStatus)
           }
         }
+      }
+    }
+
+/** Turning the switch on opens the friend, because the user must say for how long. */
+@Composable
+private fun FriendRow(friend: Friend, share: Share?, theirs: String, onOpen: () -> Unit, onStop: () -> Unit) =
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Row(
+          Modifier.weight(1f).clickable(onClick = onOpen).heightIn(min = 72.dp).padding(16.dp, 8.dp, 8.dp, 8.dp),
+          Arrangement.spacedBy(12.dp),
+          Alignment.CenterVertically,
+      ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Kit.voyageSoft), Alignment.Center) {
+          Text(friend.name.take(1).uppercase(), Modifier.clearAndSetSemantics {}, style = Kit.rowTitle)
+        }
+        Column(Modifier.weight(1f)) {
+          Text(friend.name, style = Kit.rowTitle)
+          val mine =
+              when {
+                share == null -> stringResource(R.string.cannot_see_you)
+                share.isLive -> stringResource(R.string.sees_you, until(share))
+                share.sent == null -> stringResource(R.string.sending_once)
+                else -> stringResource(R.string.got_position, Format.time(share.sent.at))
+              }
+          Text(mine, style = Kit.caption, color = if (share == null) Kit.inkMuted else Kit.ink)
+          Text(theirs, style = Kit.caption)
+        }
+      }
+      val isLive = share?.isLive == true
+      val label = stringResource(if (isLive) R.string.stop_sharing_with else R.string.share_with_friend, friend.name)
+      Box(
+          Modifier.toggleable(isLive, role = Role.Switch) { if (isLive) onStop() else onOpen() }
+              .semantics { contentDescription = label }
+              .padding(8.dp, 12.dp, 16.dp, 12.dp),
+      ) {
+        LakeSwitch(isLive)
       }
     }
 
@@ -299,51 +388,125 @@ private fun FriendPage(
     SubPage(friend.name, onBack) {
       val context = LocalContext.current
       val scope = rememberCoroutineScope()
+      val now = rememberNow()
       val shares by friends.live.shares.collectAsStateWithLifecycle()
       val isReachable by friends.live.isReachable.collectAsStateWithLifecycle()
-      val share = shares.firstOrNull { it.friendId == friend.id && !it.isStopped }
+      val share = shares.firstOrNull { it.friendId == friend.id && !it.isStopped && it.until > now }
       var confirmRemove by remember { mutableStateOf(false) }
+      var isChanging by remember { mutableStateOf(false) }
+      /** The position whose receipt the user has seen. */
+      var seenReceipt by rememberSaveable { mutableStateOf<Long?>(null) }
 
-      val position = friends.positionOf(friend)
-      if (position == null) {
-        Text(stringResource(R.string.friend_not_seen, friend.name), style = Kit.body)
-      } else {
-        Text(
-            stringResource(R.string.friend_seen, friend.name, Format.time(position.endsAt), age(position, friends.now)),
-            style = Kit.body,
-        )
-        PrimaryButton(stringResource(R.string.show_on_map), { onShow(position) }, Modifier.fillMaxWidth())
+      /** At once with the last known position, and again when the phone has found itself. */
+      fun findPosition() = scope.launch { context.currentPosition()?.let { friends.live.onPosition(it) } }
+
+      ShareCard {
+        val position = friends.positionOf(friend)
+        if (position == null) {
+          Text(stringResource(R.string.friend_not_seen, friend.name), style = Kit.body)
+        } else {
+          val seen =
+              when {
+                position.isOnce -> stringResource(R.string.friend_sent_once, friend.name)
+                position.isOpenEnded -> stringResource(R.string.friend_shares, friend.name)
+                else -> stringResource(R.string.friend_shares_until, friend.name, clock(position.endsAt))
+              }
+          Text(seen, style = Kit.rowTitle)
+          Text(stringResource(R.string.friend_seen, age(position, friends.now)), style = Kit.caption)
+          QuietButton(stringResource(R.string.show_on_map), { onShow(position) }, Modifier.fillMaxWidth())
+        }
       }
 
-      KitCard {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-          if (share != null) {
-            Text(stringResource(R.string.sees_you_until, Format.time(share.until)), style = Kit.rowTitle)
-            if (!isReachable) Text(stringResource(R.string.relay_unreachable), style = Kit.body, color = Kit.danger)
-            PrimaryButton(stringResource(R.string.stop_sharing), { friends.live.stop(friend.id) }, Modifier.fillMaxWidth())
-          } else {
+      when {
+        share != null && share.isLive && !isChanging ->
+            ShareCard {
+              Badge(stringResource(R.string.sharing_encrypted), Tone.Lake, R.drawable.ic_lock)
+              Text(stringResource(R.string.friend_sees_you, friend.name, until(share)), style = Kit.rowTitle)
+              if (!isReachable) Text(stringResource(R.string.relay_unreachable), style = Kit.body, color = Kit.danger)
+              PrimaryButton(
+                  stringResource(R.string.stop_sharing_with, friend.name),
+                  { friends.live.stop(friend.id) },
+                  Modifier.fillMaxWidth(),
+              )
+              QuietButton(stringResource(R.string.change_time), { isChanging = true }, Modifier.fillMaxWidth())
+              Text(stringResource(R.string.sharing_note), style = Kit.caption)
+            }
+        share != null && share.isOnce && share.sent == null ->
+            ShareCard {
+              Text(stringResource(R.string.sending_once), style = Kit.rowTitle)
+              if (!isReachable) Text(stringResource(R.string.relay_unreachable), style = Kit.body, color = Kit.danger)
+              QuietButton(stringResource(R.string.cancel), { friends.live.stop(friend.id) }, Modifier.fillMaxWidth())
+            }
+        share?.sent != null && share.isOnce && seenReceipt != share.sent.at ->
+            ShareCard {
+              Badge(stringResource(R.string.sent), Tone.Summit, R.drawable.ic_check)
+              Text(
+                  stringResource(R.string.friend_got_position, friend.name, Format.time(share.sent.fix.measuredAt)),
+                  style = Kit.rowTitle,
+              )
+              Text(stringResource(R.string.once_shown, friend.name), style = Kit.caption)
+              QuietButton(
+                  stringResource(R.string.done),
+                  { seenReceipt = share.sent.at },
+                  Modifier.fillMaxWidth(),
+              )
+              TextButton({ friends.live.stop(friend.id) }, Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.take_back), style = Kit.label, color = Kit.danger)
+              }
+            }
+        else -> {
+          var length by remember { mutableStateOf(ShareLength.Hour) }
+          ShareCard {
             Text(stringResource(R.string.share_with, friend.name), style = Kit.rowTitle)
-            Text(stringResource(R.string.share_note), style = Kit.caption)
-            fun begin(until: Long) =
-                access.use {
-                  if (!Recorder.recording.value) Recorder.start(context)
-                  scope.launch {
-                    // At once with the last known position, and again when the phone has found itself.
-                    friends.share(friend, until, null)
-                    context.currentPosition()?.let { friends.live.onPosition(it) }
-                  }
-                }
-            QuietButton(
-                stringResource(R.string.share_hour),
-                { begin(System.currentTimeMillis() + HOUR) },
-                Modifier.fillMaxWidth(),
-            )
-            QuietButton(
-                stringResource(R.string.share_hours),
-                { begin(System.currentTimeMillis() + 4 * HOUR) },
-                Modifier.fillMaxWidth(),
-            )
-            QuietButton(stringResource(R.string.share_midnight), { begin(midnight()) }, Modifier.fillMaxWidth())
+            Text(stringResource(R.string.for_how_long), style = Kit.label)
+            ShareLengths(length) { length = it }
+            if (isChanging && share != null) {
+              PrimaryButton(
+                  stringResource(R.string.save),
+                  {
+                    friends.live.extend(friend.id, length.end())
+                    isChanging = false
+                  },
+                  Modifier.fillMaxWidth(),
+              )
+              QuietButton(stringResource(R.string.cancel), { isChanging = false }, Modifier.fillMaxWidth())
+            } else {
+              PrimaryButton(
+                  stringResource(R.string.start_sharing),
+                  {
+                    access.use {
+                      if (!Recorder.recording.value) Recorder.start(context)
+                      scope.launch {
+                        friends.share(friend, length.end())
+                        isChanging = false
+                        findPosition()
+                      }
+                    }
+                  },
+                  Modifier.fillMaxWidth(),
+              )
+              Text(stringResource(R.string.share_note), style = Kit.caption)
+              RowDivider()
+              QuietButton(
+                  stringResource(R.string.share_once),
+                  {
+                    access.use {
+                      scope.launch {
+                        // One position only, so it must be a fresh one.
+                        val position = context.currentPosition()
+                        if (position == null) {
+                          Toast.makeText(context, R.string.no_position, Toast.LENGTH_LONG).show()
+                        } else {
+                          friends.live.onPosition(position)
+                          friends.shareOnce(friend)
+                        }
+                      }
+                    }
+                  },
+                  Modifier.fillMaxWidth(),
+              )
+              Text(stringResource(R.string.share_once_note, friend.name), style = Kit.caption)
+            }
           }
         }
       }
@@ -365,6 +528,54 @@ private fun FriendPage(
               TextButton({ confirmRemove = false }) { Text(stringResource(R.string.cancel), style = Kit.label) }
             },
         )
+      }
+    }
+
+@Composable
+private fun ShareCard(content: @Composable ColumnScope.() -> Unit) = KitCard {
+  Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp), content = content)
+}
+
+private enum class ShareLength(@param:StringRes val label: Int) {
+  Hour(R.string.share_hour),
+  Hours(R.string.share_hours),
+  Midnight(R.string.share_midnight),
+  Open(R.string.share_open);
+
+  fun end(): Long =
+      when (this) {
+        Hour -> System.currentTimeMillis() + HOUR
+        Hours -> System.currentTimeMillis() + 4 * HOUR
+        Midnight -> midnight()
+        Open -> Share.OPEN_ENDED
+      }
+}
+
+@Composable
+private fun ShareLengths(selected: ShareLength, onSelect: (ShareLength) -> Unit) =
+    Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
+      for (pair in ShareLength.entries.chunked(2)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+          for (length in pair) {
+            val isSelected = length == selected
+            Box(
+                Modifier.weight(1f)
+                    .clip(CircleShape)
+                    .background(if (isSelected) Kit.ink else Kit.surfaceRaised)
+                    .border(1.dp, if (isSelected) Kit.ink else Kit.lineStrong, CircleShape)
+                    .selectable(isSelected, role = Role.RadioButton) { onSelect(length) }
+                    .heightIn(min = 48.dp)
+                    .padding(8.dp),
+                Alignment.Center,
+            ) {
+              Text(
+                  stringResource(length.label),
+                  style = Kit.label,
+                  color = if (isSelected) Kit.surface else Kit.ink,
+              )
+            }
+          }
+        }
       }
     }
 

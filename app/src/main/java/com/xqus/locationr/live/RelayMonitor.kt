@@ -88,6 +88,7 @@ class RelayMonitor(context: Context, private val settings: Settings) {
   /** When the newest counted message of each friend was sent, because the relay hands it out many times. */
   private val newest = HashMap<String, Long>()
 
+  private var savedAt = 0L
   private val _stats = MutableStateFlow(read())
 
   /** Null until the relay was used. It can be about an earlier relay, see [RelayStats.address]. */
@@ -99,9 +100,11 @@ class RelayMonitor(context: Context, private val settings: Settings) {
         change(address) {
           val time = System.currentTimeMillis()
           if (error == null) it.afterAnswer(time, millis)
-          else it.afterFailure(time, RelayProblem.of(error, network.activeNetwork != null))
+          else it.afterFailure(time, RelayProblem.of(error, isOnline()))
         }
       }
+
+  fun isOnline() = network.activeNetwork != null
 
   fun onSent(address: String) = change(address) { it.copy(sent = it.sent + 1) }
 
@@ -116,6 +119,10 @@ class RelayMonitor(context: Context, private val settings: Settings) {
   fun check() {
     val address = settings.relay
     if (address.isEmpty()) return
+    if (!isOnline()) {
+      change(address) { it.afterFailure(System.currentTimeMillis(), RelayProblem.Offline) }
+      return
+    }
     // What was true a while ago should not be shown as true while waiting for the answer.
     change(address) { if (System.currentTimeMillis() - it.checkedAt > OLD) it.copy(checkedAt = 0) else it }
     try {
@@ -145,8 +152,16 @@ class RelayMonitor(context: Context, private val settings: Settings) {
   private fun change(address: String, edit: (RelayStats) -> RelayStats) {
     if (address.isEmpty() || address != settings.relay) return
     val current = _stats.value?.takeIf { it.address == address } ?: RelayStats(address, System.currentTimeMillis())
-    val next = edit(current)
-    _stats.value = next
+    _stats.value = edit(current)
+    // The numbers change with every request, and storing them each time would cost battery.
+    if (System.currentTimeMillis() - savedAt >= MINUTE) save()
+  }
+
+  /** Stores the numbers. */
+  @Synchronized
+  fun save() {
+    val next = _stats.value ?: return
+    savedAt = System.currentTimeMillis()
     prefs.edit {
       putString("address", next.address)
       putLong("since", next.since)

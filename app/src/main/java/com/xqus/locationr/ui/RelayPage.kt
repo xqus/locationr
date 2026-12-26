@@ -75,9 +75,11 @@ fun RelayPage(friends: Friends, onChange: () -> Unit, onBack: () -> Unit) =
       val lifecycle = LocalLifecycleOwner.current.lifecycle
       LaunchedEffect(friends.settings.relay) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+          check()
           while (true) {
-            check()
             delay(15_000)
+            // Once a minute is enough while it works.
+            if (friends.monitor.needsCheck()) check()
           }
         }
       }

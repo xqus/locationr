@@ -19,7 +19,6 @@ class Relay(private val address: String, private val onResult: (Long, IOExceptio
         setRequestProperty("Expires-In", "$expiresInSeconds")
         setRequestProperty("Content-Type", "application/octet-stream")
         doOutput = true
-        setFixedLengthStreamingMode(message.size)
         outputStream.use { it.write(message) }
         expect(HttpURLConnection.HTTP_NO_CONTENT)
       }
@@ -61,12 +60,15 @@ class Relay(private val address: String, private val onResult: (Long, IOExceptio
       // In a header and not in the address, because proxies log addresses.
       if (mailbox != null) connection.setRequestProperty("Mailbox", mailbox.toBase64Url())
       connection.setRequestProperty("User-Agent", "Locationr")
-      connection.talk().also { onResult(millis(), null) }
+      val answer = connection.talk()
+      // Read to its end, so that Android can use the connection for the next request too.
+      connection.errorStream?.use { it.skip(MAX_BYTES.toLong()) }
+      onResult(millis(), null)
+      answer
     } catch (e: IOException) {
+      connection.disconnect()
       onResult(millis(), e)
       throw e
-    } finally {
-      connection.disconnect()
     }
   }
 

@@ -75,12 +75,20 @@ class Friends(
     load()
   }
 
-  suspend fun share(friend: Friend, until: Long, position: android.location.Location?) {
+  suspend fun share(friend: Friend, until: Long) = start(friend, until, isOnce = false)
+
+  /** The next position that [live] is given, and none after it. */
+  suspend fun shareOnce(friend: Friend) =
+      start(friend, System.currentTimeMillis() + Share.ONCE_MILLIS, isOnce = true)
+
+  private suspend fun start(friend: Friend, until: Long, isOnce: Boolean) {
     val channel = withContext(Dispatchers.IO) { channels(friend)?.toFriend } ?: return
-    live.start(Share(friend.id, friend.name, settings.relay, channel, until), position)
+    live.start(Share(friend.id, friend.name, settings.relay, channel, until, isOnce))
   }
 
   internal suspend fun fetch() = coroutineScope {
+    now = System.currentTimeMillis()
+    if (!monitor.isOnline()) return@coroutineScope
     all.map { friend -> async(Dispatchers.IO) { friend to read(friend) } }
         .awaitAll()
         .forEach { (friend, result) ->
@@ -122,20 +130,27 @@ fun rememberFriends(vault: Vault): Friends {
   return friends
 }
 
-/** Asks the relays every 15 seconds, only while the map is on the screen. Also checks the own relay. */
+/** Asks the relays every 30 seconds, only while the map is on the screen. Also checks the own relay. */
 @Composable
 fun FetchWhileVisible(friends: Friends) {
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   LaunchedEffect(friends, friends.all) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-      while (true) {
-        friends.fetch()
-        withContext(Dispatchers.IO) { friends.monitor.run { if (needsCheck()) check() } }
-        delay(15_000)
+      try {
+        while (true) {
+          friends.fetch()
+          withContext(Dispatchers.IO) { friends.monitor.run { if (needsCheck()) check() } }
+          delay(FETCH_MILLIS)
+        }
+      } finally {
+        friends.monitor.save()
       }
     }
   }
 }
+
+/** A friend sends at most once a minute. */
+private const val FETCH_MILLIS = 30_000L
 
 @Composable
 fun friendMarkers(friends: Friends): List<Marker> =

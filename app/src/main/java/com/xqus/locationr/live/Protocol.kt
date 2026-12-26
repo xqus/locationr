@@ -159,11 +159,15 @@ data class LivePosition(
     val endsAt: Long,
     /** True if the phone has not moved and this repeats an earlier position. */
     val isRepeat: Boolean,
+    /** Sharing goes on until the friend stops it, and [endsAt] is only when this message ends. */
+    val isOpenEnded: Boolean = false,
+    /** Nothing comes after this position. */
+    val isOnce: Boolean = false,
 ) {
   fun encode(): ByteArray =
       ByteBuffer.allocate(BYTES)
           .put(VERSION)
-          .put(if (isRepeat) 1 else 0)
+          .put(((if (isRepeat) REPEAT else 0) or (if (isOpenEnded) OPEN_ENDED else 0) or (if (isOnce) ONCE else 0)).toByte())
           .putShort((if (accuracyMeters.isNaN()) UNKNOWN else accuracyMeters.roundToInt().coerceIn(0, UNKNOWN - 1)).toShort())
           .putLong(measuredAt)
           .putLong(sentAt)
@@ -176,6 +180,9 @@ data class LivePosition(
     const val BYTES = 64
     private const val VERSION: Byte = 1
     private const val UNKNOWN = 65535
+    private const val REPEAT = 1
+    private const val OPEN_ENDED = 2
+    private const val ONCE = 4
 
     /** Null for another version, or a place that is not on Earth. */
     fun decode(bytes: ByteArray): LivePosition? {
@@ -196,7 +203,9 @@ data class LivePosition(
           measuredAt,
           sentAt,
           endsAt,
-          isRepeat = flags and 1 != 0,
+          isRepeat = flags and REPEAT != 0,
+          isOpenEnded = flags and OPEN_ENDED != 0,
+          isOnce = flags and ONCE != 0,
       )
     }
   }

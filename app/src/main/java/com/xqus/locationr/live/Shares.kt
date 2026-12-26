@@ -13,23 +13,10 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One friend who can see this phone until [until]. */
-class Share(
-    val friendId: String,
-    val friendName: String,
-    val relay: String,
-    val channel: Channel,
-    val until: Long,
-    /** The user has stopped it, but the relay has not been told yet. */
-    val isStopped: Boolean = false,
-) {
-  fun stopped() = Share(friendId, friendName, relay, channel, until, isStopped = true)
-}
-
 /**
  * What is needed to send while the app is locked. So it is not in the vault, but encrypted with a
  * Keystore key that needs no unlock. It holds keys to write to friends, not to read anything, and
- * only while sharing.
+ * only while sharing. The last position that was sent is there too, to repeat it after a restart.
  */
 class ShareStore(context: Context) {
   private val prefs = context.getSharedPreferences("live", Context.MODE_PRIVATE)
@@ -54,7 +41,22 @@ class ShareStore(context: Context) {
           entry.getString("relay"),
           Channel(entry.bytes("key"), entry.bytes("mailbox")),
           entry.getLong("until"),
-          entry.getBoolean("stopped"),
+          isOnce = entry.optBoolean("once"),
+          isStopped = entry.getBoolean("stopped"),
+          sent =
+              entry.optJSONObject("sent")?.let {
+                Sent(
+                    Fix(
+                        it.getDouble("latitude"),
+                        it.getDouble("longitude"),
+                        it.optDouble("accuracy").toFloat(),
+                        it.getLong("measured"),
+                    ),
+                    it.getLong("at"),
+                )
+              },
+          // Versions before 0.9.0 did not store it.
+          heldUntil = entry.optLong("held", entry.getLong("until")),
       )
     }
   }
@@ -71,7 +73,10 @@ class ShareStore(context: Context) {
               .put("key", Base64.encodeToString(share.channel.key, Base64.NO_WRAP))
               .put("mailbox", Base64.encodeToString(share.channel.mailbox, Base64.NO_WRAP))
               .put("until", share.until)
-              .put("stopped", share.isStopped),
+              .put("once", share.isOnce)
+              .put("stopped", share.isStopped)
+              .put("held", share.heldUntil)
+              .put("sent", share.sent?.let(::json)),
       )
     }
     // The Keystore picks the nonce itself.
@@ -79,6 +84,15 @@ class ShareStore(context: Context) {
     val blob = cipher.iv + cipher.doFinal(list.toString().toByteArray())
     prefs.edit().putString(SHARES, Base64.encodeToString(blob, Base64.NO_WRAP)).apply()
   }
+
+  private fun json(sent: Sent) =
+      JSONObject()
+          .put("latitude", sent.fix.latitude)
+          .put("longitude", sent.fix.longitude)
+          .put("measured", sent.fix.measuredAt)
+          .put("at", sent.at)
+          // JSON has no NaN.
+          .apply { if (!sent.fix.accuracyMeters.isNaN()) put("accuracy", sent.fix.accuracyMeters.toDouble()) }
 
   private fun JSONObject.bytes(name: String) = Base64.decode(getString(name), Base64.NO_WRAP)
 
