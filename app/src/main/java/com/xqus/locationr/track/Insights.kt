@@ -129,7 +129,8 @@ class Insights(
     private fun spots(stays: List<Stay>, zone: ZoneId): List<Spot> {
       val groups = ArrayList<ArrayList<Stay>>()
       val bySquare = HashMap<Long, ArrayList<ArrayList<Stay>>>()
-      for (stay in stays) {
+      // The longest first, because its place is the surest.
+      for (stay in stays.sortedByDescending { it.millis }) {
         val group =
             Grid.around(stay.latitude, stay.longitude).firstNotNullOfOrNull { square ->
               bySquare[square]?.firstOrNull {

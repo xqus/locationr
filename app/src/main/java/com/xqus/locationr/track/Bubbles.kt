@@ -27,9 +27,10 @@ object Bubbles {
   /** One bubble for each place, the longest first, with the time since [from]. */
   fun of(stays: List<Stay>, from: Long): List<Bubble> {
     val places = ArrayList<Bubble>()
-    for (stay in stays) {
+    // A short stop next door must not decide where a long stay is drawn.
+    for (stay in stays.sortedByDescending { it.end - max(it.start, from) }) {
       val millis = stay.end - max(stay.start, from)
-      if (millis <= 0) continue
+      if (millis <= 0) break
       val index =
           places.indexOfFirst {
             distanceMeters(it.latitude, it.longitude, stay.latitude, stay.longitude) < SAME_PLACE_METERS
