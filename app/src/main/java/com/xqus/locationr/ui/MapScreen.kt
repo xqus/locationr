@@ -407,7 +407,7 @@ private fun TimeSpent(hotspots: Hotspots?) {
       Text(Format.duration(millis), style = Kit.data)
     }
   }
-  CoverageScale(stringResource(R.string.less), stringResource(R.string.more))
+  CoverageScale(stringResource(R.string.less), stringResource(R.string.more), Kit.heat)
 }
 
 @Composable

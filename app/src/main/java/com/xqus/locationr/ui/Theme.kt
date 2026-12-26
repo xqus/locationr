@@ -36,6 +36,8 @@ object Kit {
   val summitInk = Color(0xFF734D00)
   val onSummit = Color(0xFF2A1E00)
   /** How much of a place is covered, from never visited to a lot. */
+  /** The time spent in a place, from little to much. Warm, because the map itself is green and grey. */
+  val heat = listOf(Color(0xFFF0B429), Color(0xFFE07B1A), Color(0xFFBD4A24), Color(0xFF7A1F0E))
   val cover =
       listOf(Color(0xFFE1D9C6), Color(0xFFBFD6BB), Color(0xFF86B892), Color(0xFF45906A), Color(0xFF1E5A41))
   val lake = Color(0xFF2C6E8A)

@@ -4,6 +4,7 @@ import com.xqus.locationr.geo.Geo
 import com.xqus.locationr.geo.Grid
 import com.xqus.locationr.share.ShareCard
 import com.xqus.locationr.track.HOUR
+import com.xqus.locationr.track.Hotspot
 import com.xqus.locationr.track.Hotspots
 import com.xqus.locationr.track.Insights
 import com.xqus.locationr.track.Tracks
@@ -98,6 +99,16 @@ class InsightsTest {
     val today = Hotspots.of(points, geo, at(22, 9), from = at(22, 0))
     assertEquals(9 * HOUR, today.squares.single().millis)
     assertEquals(9 * HOUR, today.areas.single().second)
+  }
+
+  @Test
+  fun largerSquaresKeepAllTheTime() {
+    val small = List(12) { Hotspot(Grid.cell(60.39 + it * 0.003, 5.32), HOUR) }
+    val large = Hotspots.merge(small, 4)
+    assertEquals(12 * HOUR, large.sumOf { it.millis })
+    assertTrue(large.size in 3..4)
+    val one = large.first()
+    assertEquals(4 * 324.0 / 111_195, one.grid.north(one.cell) - one.grid.south(one.cell), 1e-9)
   }
 
   @Test

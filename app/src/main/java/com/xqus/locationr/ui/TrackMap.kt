@@ -28,12 +28,14 @@ import com.xqus.locationr.geo.Grid
 import com.xqus.locationr.track.Bubble
 import com.xqus.locationr.track.Bubbles
 import com.xqus.locationr.track.Hotspot
+import com.xqus.locationr.track.Hotspots
 import com.xqus.locationr.track.Leg
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.Travel
 import com.xqus.locationr.vault.Zone
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.log2
 import kotlin.math.pow
@@ -116,6 +118,9 @@ private const val FAR_SCALE = 0.2
 
 /** The times of more places would not fit on the map. */
 private const val MAX_TIMES = 100
+
+private const val SQUARE_METERS = 324.0
+private const val LEAST_SQUARE_DP = 20.0
 
 /** What to draw, from bottom to top. */
 data class MapContent(
@@ -258,8 +263,14 @@ fun TrackMap(
       if (loadedStyle.getImage(time) == null) loadedStyle.addImage(time, times.draw(bubble))
     }
     loadedStyle.getSourceAs<GeoJsonSource>(BUBBLE_SOURCE)?.setGeoJson(bubbles(content.bubbles))
-    loadedStyle.getSourceAs<GeoJsonSource>(SQUARE_SOURCE)?.setGeoJson(squares(content.squares))
     loadedStyle.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(markers(content.markers))
+  }
+
+  val squareTimes = squareTimes(content.squares, zoomStep)
+  LaunchedEffect(style, content.squares, squareTimes) {
+    val loadedStyle = style ?: return@LaunchedEffect
+    val merged = withContext(Dispatchers.Default) { squares(Hotspots.merge(content.squares, squareTimes)) }
+    loadedStyle.getSourceAs<GeoJsonSource>(SQUARE_SOURCE)?.setGeoJson(merged)
   }
 
   LaunchedEffect(style, content.legs, content.bubbles, zoomStep.takeIf { content.bubbles.isNotEmpty() }) {
@@ -366,18 +377,25 @@ private fun closeTo(target: LatLng, top: Int, bottom: Int) =
         .padding(0.0, top.toDouble(), 0.0, bottom.toDouble())
         .build()
 
+/** How much larger the squares must be to stay visible, in powers of two. */
+private fun squareTimes(squares: List<Hotspot>, zoom: Double): Int {
+  val any = squares.firstOrNull() ?: return 1
+  val meters = LEAST_SQUARE_DP * metersPerDp(Grid.centerLatitude(any.cell), zoom)
+  return 1 shl ceil(log2(meters / SQUARE_METERS)).toInt().coerceIn(0, 8)
+}
+
 private fun squares(squares: List<Hotspot>) =
     FeatureCollection.fromFeatures(
         squares.map {
-          val south = Grid.south(it.cell)
-          val north = Grid.north(it.cell)
-          val west = Grid.west(it.cell)
-          val east = Grid.east(it.cell)
+          val south = it.grid.south(it.cell)
+          val north = it.grid.north(it.cell)
+          val west = it.grid.west(it.cell)
+          val east = it.grid.east(it.cell)
           val ring = listOf(west to south, east to south, east to north, west to north, west to south)
           Feature.fromGeometry(
                   Polygon.fromLngLats(listOf(ring.map { (x, y) -> Point.fromLngLat(x, y) })),
               )
-              .apply { addStringProperty("color", Kit.cover[it.level].css()) }
+              .apply { addStringProperty("color", Kit.heat[it.level - 1].css()) }
         },
     )
 
@@ -455,10 +473,12 @@ private fun Style.addHistoryLayers() {
           .withProperties(lineColor(get("color")), lineWidth(2f), lineDasharray(arrayOf(2.5f, 2.5f))),
   )
   addSource(GeoJsonSource(SQUARE_SOURCE))
-  addLayer(
+  val squares =
       FillLayer("squares", SQUARE_SOURCE)
-          .withProperties(fillColor(get("color")), fillOpacity(0.6f), fillAntialias(false)),
-  )
+          .withProperties(fillColor(get("color")), fillOpacity(0.65f), fillAntialias(false))
+  // Below the names of the map, so that they can still be read.
+  val names = layers.firstOrNull { it is SymbolLayer }
+  if (names == null) addLayer(squares) else addLayerBelow(squares, names.id)
   addSource(GeoJsonSource(TRACK_SOURCE))
   addLayer(
       LineLayer("track-vehicle", TRACK_SOURCE)
