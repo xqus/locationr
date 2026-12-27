@@ -3,6 +3,7 @@ package com.xqus.locationr.lists
 import android.content.Context
 import com.xqus.locationr.BuildConfig
 import com.xqus.locationr.geo.PlaceList
+import com.xqus.locationr.vault.SavedList
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -19,6 +20,22 @@ import kotlinx.coroutines.withContext
 
 /** The lists the user has. A list that is off keeps its visits, but is not on the map. */
 class MyList(val list: PlaceList, val isOn: Boolean, /** Added by the user, who can remove it again. */ val isAdded: Boolean)
+
+/**
+ * What to take from a backup, when nothing that the user chose on this phone may change: the lists
+ * that are not here, and which of those that came with the app to turn off.
+ *
+ * @param hasChosen whether the user has added a list or turned one on or off on this phone
+ */
+fun toRestore(saved: List<SavedList>, shipped: Set<String>, added: Set<String>, hasChosen: Boolean): List<SavedList> =
+    saved.distinctBy { it.id }.filter { list ->
+      when (list.id) {
+        // Such a list may have been added before it came with the app.
+        in shipped -> !list.isOn && !hasChosen
+        in added -> false
+        else -> list.text != null && ListIndex.isId(list.id)
+      }
+    }
 
 /**
  * The place lists. Those that start on came with the app, and the rest are downloaded from the
@@ -75,6 +92,37 @@ class PlaceLists(context: Context) {
     changed.forEach(::download)
     prefs.edit().putLong(CHECKED, now).apply()
     if (changed.isEmpty()) indexFlow.value = entries else read()
+  }
+
+  /** What a backup needs to bring the user's choice of lists to another phone. */
+  suspend fun saved(): List<SavedList> = locked {
+    if (mineFlow.value == null) read()
+    mineFlow.value.orEmpty().filter { it.isAdded || !it.isOn }.map {
+      SavedList(it.list.id, it.isOn, if (it.isAdded) String(bytesOf(it.list.id)) else null)
+    }
+  }
+
+  /**
+   * Adds the lists that are not here, without a download, and changes nothing that the user chose here.
+   *
+   * @return whether anything was changed
+   */
+  suspend fun restore(saved: List<SavedList>): Boolean = locked {
+    val shipped = shipped().toSet()
+    val hasChosen = prefs.contains(OFF) || prefs.contains(ADDED)
+    val (known, new) = toRestore(saved, shipped, ids(ADDED), hasChosen).partition { it.id in shipped }
+    val readable = new.filter { PlaceList.parse(it.id, it.text!!) != null }
+    if (known.isEmpty() && readable.isEmpty()) return@locked false
+    // Before the files, because the first read after an update removes some.
+    if (mineFlow.value == null) read()
+    readable.forEach { write(file(it.id), it.text!!.toByteArray()) }
+    prefs
+        .edit()
+        .putStringSet(ADDED, ids(ADDED) + readable.map { it.id })
+        .putStringSet(OFF, ids(OFF) + (known + readable).filter { !it.isOn }.map { it.id })
+        .apply()
+    read()
+    true
   }
 
   /** Back to how the app came. */

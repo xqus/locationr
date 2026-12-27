@@ -1,13 +1,16 @@
 package com.xqus.locationr
 
+import com.xqus.locationr.lists.toRestore
 import com.xqus.locationr.vault.Backup
 import com.xqus.locationr.vault.BackupContents
 import com.xqus.locationr.vault.BackupException
 import com.xqus.locationr.vault.BackupException.Reason
 import com.xqus.locationr.vault.Post
+import com.xqus.locationr.vault.SavedList
 import com.xqus.locationr.vault.TrackPoint
 import com.xqus.locationr.vault.Zone
 import java.io.ByteArrayOutputStream
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -23,6 +26,8 @@ class BackupTest {
           points,
           listOf(Post("ÆIN", 14, 1_798_000_000_000, 60.39, 5.32), Post("ABC", null, 1, Double.NaN, Double.NaN)),
           listOf(Zone("Hytta på fjellet", 60.5, 6.1, 250, true)),
+          // The first is longer than a chunk.
+          listOf(SavedList("no/bryggerier", false, "Ægir\n".repeat(20_000)), SavedList("no/peaks", false, null)),
       )
 
   // Few rounds, to be fast.
@@ -37,6 +42,32 @@ class BackupTest {
     assertEquals(contents, Backup.read(file().inputStream(), PASSWORD))
     val nothing = BackupContents(emptyList(), emptyList(), emptyList())
     assertEquals(nothing, Backup.read(file(nothing).inputStream(), PASSWORD))
+  }
+
+  @Test
+  fun `a backup from version 0_14_0 can be read`() {
+    val old =
+        BackupContents(
+            points.take(1),
+            contents.posts.take(1),
+            listOf(Zone("Hytta", 60.5, 6.1, 250, true, "cabin")),
+        )
+    assertEquals(old, Backup.read(Base64.getDecoder().decode(VERSION_1).inputStream(), PASSWORD))
+  }
+
+  @Test
+  fun `restored lists change nothing that was chosen here`() {
+    val added = SavedList("no/bryggerier", true, "text")
+    val off = SavedList("no/peaks", false, null)
+    val unknown = SavedList("no/gone", false, null)
+    val unsafe = SavedList("../secret", true, "text")
+    val saved = listOf(added, added, off, unknown, unsafe)
+    val shipped = setOf("no/peaks", "no/landmarks")
+    assertEquals(listOf(added, off), toRestore(saved, shipped, emptySet(), hasChosen = false))
+    assertEquals(listOf(added), toRestore(saved, shipped, emptySet(), hasChosen = true))
+    assertEquals(emptyList<SavedList>(), toRestore(saved, shipped, setOf("no/bryggerier"), hasChosen = true))
+    // It comes with the app now, and is on already.
+    assertEquals(listOf(off), toRestore(saved, shipped + added.id, emptySet(), hasChosen = false))
   }
 
   @Test
@@ -62,7 +93,7 @@ class BackupTest {
     val file = file()
     assertEquals(Reason.NotABackup, reason(ByteArray(0)))
     assertEquals(Reason.NotABackup, reason("<?xml version=\"1.0\"?><gpx></gpx>".toByteArray()))
-    assertEquals(Reason.TooNew, reason(file.copyOf().also { it[16] = 2 }))
+    assertEquals(Reason.TooNew, reason(file.copyOf().also { it[16] = 3 }))
     for (size in listOf(37, 50, 70_000, file.size - 1)) assertEquals(Reason.Damaged, reason(file.copyOf(size)))
     val changed = file.copyOf().also { it[file.size - 5] = (it[file.size - 5] + 1).toByte() }
     assertEquals(Reason.Damaged, reason(changed))
@@ -107,5 +138,11 @@ class BackupTest {
 
   private companion object {
     const val PASSWORD = "correct horse"
+
+    /** Made by the app as it was in 0.14.0. */
+    const val VERSION_1 =
+        "TE9DQVRJT05SLUJBQ0tVUAHKFA1v8UcIqq28th2CsRFyAAAACgEAAACQNwAMKCZnikhTr0hkNNsXHsxQRwakkjodfd" +
+            "7JlfIvkU1AobER0n/Q0CusG+xsF+qYLjX+NIM5g0n4tDIAvA46FZ8Eh5B2g0s0Ph/V9/QI5WHdWTpTT1Ti0FJYHvLy" +
+            "FZuY/jv8GFguxOXjQZ8fIZStIo/hf+AB3iKmecoCpfUuN+sUpiWwshCr29wv2mRnrsZi"
   }
 }

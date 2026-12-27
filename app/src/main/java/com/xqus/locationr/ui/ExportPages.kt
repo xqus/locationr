@@ -303,6 +303,7 @@ fun RestorePage(onBack: () -> Unit) =
                   ),
                   style = Kit.label,
               )
+              if (state.hasLists) Text(stringResource(R.string.restored_lists), style = Kit.caption)
               Text(
                   if (state.skipped == 0) stringResource(R.string.restored_none_skipped)
                   else stringResource(R.string.restored_skipped, Format.count(state.skipped)),

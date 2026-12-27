@@ -15,9 +15,42 @@ import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
+/** A place list that the user added, or one that came with the app and was turned off. */
+data class SavedList(
+    val id: String,
+    val isOn: Boolean,
+    /** The whole list, so that restoring it asks nobody for it. Null for one that came with the app. */
+    val text: String?,
+) {
+  fun encode(): ByteArray {
+    val bytes = ByteArrayOutputStream()
+    val output = DataOutputStream(bytes)
+    output.writeUTF(id)
+    output.writeBoolean(isOn)
+    output.writeBoolean(text != null)
+    if (text != null) output.write(text.toByteArray())
+    return bytes.toByteArray()
+  }
+
+  companion object {
+    fun decode(bytes: ByteArray): SavedList {
+      val input = DataInputStream(bytes.inputStream())
+      return SavedList(input.readUTF(), input.readBoolean(), if (input.readBoolean()) String(input.readBytes()) else null)
+    }
+  }
+}
+
 /** What a backup holds. Friends are not in it: their keys may be used by one phone only. */
-data class BackupContents(val points: List<TrackPoint>, val posts: List<Post>, val zones: List<Zone>) {
-  /** What [present] lacks. A zone that was changed since the backup stays as it is now. */
+data class BackupContents(
+    val points: List<TrackPoint>,
+    val posts: List<Post>,
+    val zones: List<Zone>,
+    val lists: List<SavedList> = emptyList(),
+) {
+  /**
+   * The history that [present] lacks. A zone that was changed since the backup stays as it is now.
+   * The place lists are not part of the history, and PlaceLists restores them.
+   */
   fun missingIn(present: BackupContents) =
       BackupContents(
           (points.toSet() - present.points.toSet()).sortedBy { it.timeMillis },
@@ -47,19 +80,22 @@ class BackupException(val reason: Reason) : IOException(reason.name) {
  * authenticated, so chunks can't be moved, and a file that was cut short is noticed.
  *
  * Inside is a row of entries: a type byte, a length, and the same bytes that the vault seals.
+ *
+ * Version 2 added the place lists. Files of version 1 can still be read.
  */
 object Backup {
   const val MIN_PASSWORD = 8
-  private const val VERSION = 1
+  private const val VERSION = 2
   private const val SALT_BYTES = 16
   private const val ROUNDS = 600_000
   private const val MOST_ROUNDS = 10_000_000
   private const val CHUNK_BYTES = 64 * 1024
   private const val MOST_SEALED_BYTES = CHUNK_BYTES + 64
-  private const val MOST_ENTRY_BYTES = 64 * 1024
+  private const val MOST_ENTRY_BYTES = 4 * 1024 * 1024
   private const val POINT = 1
   private const val POST = 2
   private const val ZONE = 3
+  private const val LIST = 4
   private const val END = 0
   private val MAGIC = "LOCATIONR-BACKUP".toByteArray()
 
@@ -86,6 +122,7 @@ object Backup {
       val id = zone.id.toByteArray()
       entry(ZONE, byteArrayOf(id.size.toByte()) + id + zone.encode())
     }
+    for (list in contents.lists) entry(LIST, list.encode())
     body.writeByte(END)
     sealing.finish()
     output.flush()
@@ -99,11 +136,13 @@ object Backup {
   fun read(input: InputStream, password: String): BackupContents {
     val source = DataInputStream(input.buffered())
     val salt = ByteArray(SALT_BYTES)
+    val version: Int
     val rounds =
         try {
           val magic = ByteArray(MAGIC.size).also(source::readFully)
           if (!magic.contentEquals(MAGIC)) throw BackupException(BackupException.Reason.NotABackup)
-          if (source.readUnsignedByte() != VERSION) throw BackupException(BackupException.Reason.TooNew)
+          version = source.readUnsignedByte()
+          if (version !in 1..VERSION) throw BackupException(BackupException.Reason.TooNew)
           source.readFully(salt)
           source.readInt()
         } catch (_: EOFException) {
@@ -111,10 +150,11 @@ object Backup {
         }
     // The number is not to be trusted yet, and a huge one would never end.
     if (rounds !in 1..MOST_ROUNDS) throw damaged()
-    val body = DataInputStream(OpeningStream(source, key(password, salt, rounds)))
+    val body = DataInputStream(OpeningStream(source, key(password, salt, rounds), version))
     val points = ArrayList<TrackPoint>()
     val posts = ArrayList<Post>()
     val zones = ArrayList<Zone>()
+    val lists = ArrayList<SavedList>()
     try {
       while (true) {
         val type = body.readUnsignedByte()
@@ -129,6 +169,7 @@ object Backup {
             val start = 1 + bytes[0].toInt()
             zones += Zone.decode(String(bytes, 1, start - 1), bytes.copyOfRange(start, size))
           }
+          LIST -> lists += SavedList.decode(bytes)
           else -> throw damaged()
         }
       }
@@ -142,7 +183,7 @@ object Backup {
     } catch (_: BufferUnderflowException) {
       throw damaged()
     }
-    return BackupContents(points, posts, zones)
+    return BackupContents(points, posts, zones, lists)
   }
 
   private fun damaged() = BackupException(BackupException.Reason.Damaged)
@@ -157,7 +198,7 @@ object Backup {
     }
   }
 
-  private fun context(index: Int, isLast: Boolean) = "backup $VERSION $index ${if (isLast) "last" else "more"}"
+  private fun context(version: Int, index: Int, isLast: Boolean) = "backup $version $index ${if (isLast) "last" else "more"}"
 
   private class SealingStream(private val output: DataOutputStream, private val key: SecretKey) : OutputStream() {
     private val chunk = ByteArrayOutputStream(CHUNK_BYTES)
@@ -181,7 +222,7 @@ object Backup {
     fun finish() = seal(isLast = true)
 
     private fun seal(isLast: Boolean) {
-      val sealed = Envelope.seal(key, chunk.toByteArray(), context(index++, isLast))
+      val sealed = Envelope.seal(key, chunk.toByteArray(), context(VERSION, index++, isLast))
       output.writeBoolean(isLast)
       output.writeInt(sealed.size)
       output.write(sealed)
@@ -189,7 +230,11 @@ object Backup {
     }
   }
 
-  private class OpeningStream(private val input: DataInputStream, private val key: SecretKey) : InputStream() {
+  private class OpeningStream(
+      private val input: DataInputStream,
+      private val key: SecretKey,
+      private val version: Int,
+  ) : InputStream() {
     private var chunk = ByteArray(0)
     private var position = 0
     private var index = 0
@@ -215,7 +260,7 @@ object Backup {
         val sealed = ByteArray(size).also(input::readFully)
         chunk =
             try {
-              Envelope.open(key, sealed, context(index, wasLast))
+              Envelope.open(key, sealed, context(version, index, wasLast))
             } catch (_: GeneralSecurityException) {
               throw if (index == 0) BackupException(BackupException.Reason.WrongPassword) else damaged()
             }
