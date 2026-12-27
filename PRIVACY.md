@@ -1,6 +1,6 @@
 # Privacy policy for Locationr
 
-Last updated: 26 December 2026
+Last updated: 27 December 2026
 
 Locationr is an Android app made by Audun Larsen. It keeps a record of where you have been on your own phone. Your history is never sent to us or anyone else. Your current position leaves the phone only if you share it with a friend. The app has no account, ads or analytics.
 
@@ -38,6 +38,10 @@ While you share, the app sends your newest position, its accuracy and time, and 
 Positions pass through a relay. The app has none built in: you enter an address, or use the relay of a friend whose code you scan. The relay can't read the positions. Requests, and short messages that say that you are still friends or that a friendship has ended, go the same way and are encrypted or hold only random-looking data. Our relay software keeps only the newest message from each sender, in memory, until it ends and for at most 24 hours.
 
 A relay sees your IP address and when your phone connects. If you have added friends, your phone contacts their relays every 30 seconds while the map is open, even when nobody is sharing. While you share, it also contacts them about once an hour to find out if a friendship has ended. After you have shown your code, your phone looks for a request on your relay for up to a day: every 5 seconds while the code is on the screen, and otherwise every 5 minutes while the map is open. While you wait for an answer with that page open, it looks every 5 seconds. Your phone can also contact a relay about once a day to tell a friend that you are there, or that a friendship has ended. If you have entered a relay, your phone also checks that it answers: about once a minute while the map is open, and every 15 seconds while it does not answer or its page is open. This check holds nothing about you. Our relay software writes no addresses or requests to its log, and holds IP addresses in memory for about a minute to limit traffic. Whoever runs a relay is responsible for it, and their web server may keep its own log.
+
+## The relay we run
+
+Audun Larsen runs a relay that anyone may use, at `https://locationr.rootn0de.net`. The app uses it only if you type that address in, or have a friend who uses it. It runs our relay software as described above: it holds only encrypted messages that it can't read, keeps only the newest one from each sender, in memory, until it ends and for at most 24 hours, and forgets everything when it restarts. Like any server it sees your IP address while your phone is connected. It keeps no access logs, and holds IP addresses in memory for about a minute to limit traffic. You can use another relay or run your own instead.
 
 ## Contact
 
