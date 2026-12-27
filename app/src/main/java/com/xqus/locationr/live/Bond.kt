@@ -27,6 +27,9 @@ internal data class Bond(
     val isUpgrade: Boolean = false,
     /** When the newest position from the friend was sent. An older one is not shown. */
     val newestAt: Long = 0,
+    /** When the friend's sharing ends, and when this phone first heard of that end. */
+    val sharedUntil: Long = 0,
+    val sharedSince: Long = 0,
 ) {
   fun encode() = bytes {
     writeByte(VERSION)
@@ -41,14 +44,17 @@ internal data class Bond(
     writeBoolean(isConfirmed)
     writeBoolean(isUpgrade)
     writeLong(newestAt)
+    writeLong(sharedUntil)
+    writeLong(sharedSince)
   }
 
   companion object {
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     fun decode(bytes: ByteArray): Bond =
         DataInputStream(ByteArrayInputStream(bytes)).run {
-          require(readByte().toInt() == VERSION) { "Unknown friendship format" }
+          val version = readByte().toInt()
+          require(version in 1..VERSION) { "Unknown friendship format" }
           Bond(
               id = take(Friendship.ID_BYTES),
               isAsker = readBoolean(),
@@ -61,6 +67,8 @@ internal data class Bond(
               isConfirmed = readBoolean(),
               isUpgrade = readBoolean(),
               newestAt = readLong(),
+              sharedUntil = if (version < 2) 0 else readLong(),
+              sharedSince = if (version < 2) 0 else readLong(),
           )
         }
   }

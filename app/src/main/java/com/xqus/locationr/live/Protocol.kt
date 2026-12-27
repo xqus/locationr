@@ -210,6 +210,8 @@ data class LivePosition(
     /** Nothing comes after this position. */
     val isOnce: Boolean = false,
     val details: PhoneDetails = PhoneDetails(),
+    /** When this phone first heard that sharing goes on until [endsAt], or 0. It is not part of the message. */
+    val sharedSince: Long = 0,
 ) {
   fun encode(): ByteArray =
       ByteBuffer.allocate(BYTES)

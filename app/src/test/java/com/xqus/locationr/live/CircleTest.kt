@@ -318,6 +318,21 @@ class CircleTest {
   }
 
   @Test
+  fun `the start of sharing is kept until its end is another`() {
+    befriend()
+    ann.move()
+    val began = now
+    ann.share(bob, now + 60 * MINUTE)
+    assertEquals(began, bob.look()?.sharedSince)
+    now += 20 * MINUTE
+    ann.move()
+    bob.restart()
+    assertEquals(began, bob.look()?.sharedSince)
+    ann.share(bob, now + 60 * MINUTE)
+    assertEquals(now, bob.look()?.sharedSince)
+  }
+
+  @Test
   fun `a position alone is an answer`() {
     ann.ask(bob)
     bob.look()

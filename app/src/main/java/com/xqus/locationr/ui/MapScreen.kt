@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -65,37 +67,14 @@ import com.xqus.locationr.track.Hotspot
 import com.xqus.locationr.track.Hotspots
 import com.xqus.locationr.track.Summary
 import com.xqus.locationr.track.Tracks
+import com.xqus.locationr.track.cutAt
 import com.xqus.locationr.track.distanceMeters
 import java.time.LocalDate
-import java.time.ZoneId
 import kotlin.math.cos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.owntracks.android.services.Recorder
 
-private enum class Period(val label: Int) {
-  Today(R.string.today),
-  Week(R.string.week),
-  All(R.string.all);
-
-  fun startMillis(): Long {
-    val today = LocalDate.now()
-    val first =
-        when (this) {
-          Today -> today
-          Week -> today.minusDays(6)
-          All -> return Long.MIN_VALUE
-        }
-    return first.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-  }
-}
-
-/**
- * @param peak to be shown first, larger than the others
- * @param wantsFriends true to open the friends, as the notification does
- * @param onPeaks opens the list of peaks
- * @param onDay opens a day of the timeline
- */
 @Composable
 fun MapScreen(
     history: History,
@@ -134,15 +113,19 @@ fun MapScreen(
   FetchWhileVisible(friends)
   val friendPins = friendPins(friends)
 
-  var period by remember { mutableStateOf(Period.Today) }
+  var period by remember { mutableStateOf<MapPeriod>(Period.Today) }
   var summary by remember { mutableStateOf<Summary?>(null) }
+  /** The period that the summary and the hotspots are of. They are a moment behind the one that was picked. */
+  var summaryPeriod by remember { mutableStateOf(period) }
+  var hotspotsPeriod by remember { mutableStateOf(period) }
   LaunchedEffect(history, period) {
     history.eachPoints { points ->
       summary =
           withContext(Dispatchers.Default) {
-            val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
-            Tracks.summarize(points, period.startMillis(), now)
+            val (from, until) = period.millis()
+            points.cutAt(until, recordingNow()) { cut, now -> Tracks.summarize(cut, from, now) }
           }
+      summaryPeriod = period
     }
   }
   val hotspots by
@@ -152,16 +135,19 @@ fun MapScreen(
         history.eachPoints { points ->
           value =
               withContext(Dispatchers.Default) {
-                val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
-                Hotspots.of(points, geo, now, from = period.startMillis(), zones = history.zones.orEmpty())
+                val (from, until) = period.millis()
+                points.cutAt(until, recordingNow()) { cut, now ->
+                  Hotspots.of(cut, geo, now, from, history.zones.orEmpty())
+                }
               }
+          hotspotsPeriod = period
         }
       }
   val insights = history.insights
   val ofHistory =
       remember(showsHotspots, summary, hotspots, insights) {
         if (showsHotspots) hotspots?.squares.orEmpty().let { MapContent(squares = it, fit = aroundTheTop(it)) }
-        else routes(summary ?: Summary.Empty, history)
+        else routes(summary ?: Summary.Empty, history, summaryPeriod.millis())
       }
   val here = rememberHere(history, access)
   val peakPins =
@@ -191,7 +177,8 @@ fun MapScreen(
         ready = peak != null || if (showsHotspots) hotspots != null else summary != null,
         insets = MapInsets(top = 120.dp, bottom = 260.dp, side = 96.dp),
         modifier = Modifier.fillMaxSize(),
-        fitKey = showsHotspots to focus?.second,
+        // Another period can be somewhere else in the world.
+        fitKey = Triple(showsHotspots, if (showsHotspots) hotspotsPeriod else summaryPeriod, focus?.second),
         showPosition = access.isGranted,
         followRequest = follow,
         onFriend = { tapped = it },
@@ -204,7 +191,11 @@ fun MapScreen(
     ) {
       Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         TopBar {
-          PeriodButton(period) { period = it }
+          PeriodButton(period) {
+            period = it
+            // Show the period now, and no longer the user's own position.
+            follow = 0
+          }
           VerticalDivider(Modifier.height(24.dp), color = Kit.lineStrong)
           Box(Modifier.weight(1f)) { if (showsHotspots) MostTime(hotspots) else Distances(summary) }
           HotspotsButton(showsHotspots) { showsHotspots = it }
@@ -324,11 +315,14 @@ private fun around(peak: Peak): List<Pair<Double, Double>> {
   return listOf(peak.latitude - north to peak.longitude - east, peak.latitude + north to peak.longitude + east)
 }
 
-private fun routes(summary: Summary, history: History): MapContent {
-  val from = summary.points.firstOrNull()?.timeMillis
+/** The time now if positions are being recorded, so that the last one still holds. */
+private fun recordingNow() = System.currentTimeMillis().takeIf { Recorder.recording.value }
+
+private fun routes(summary: Summary, history: History, period: Pair<Long, Long>): MapContent {
+  val (from, until) = period
   val posts =
       history.posts
-          .filter { from != null && it.timeMillis >= from && it.hasPosition }
+          .filter { it.timeMillis in from until until && it.hasPosition }
           .map { Marker(it.latitude, it.longitude, Marker.Kind.Post, it.label) }
   // A position without a line can be a false first fix, so it counts only if there is no line.
   val shown =
@@ -374,9 +368,11 @@ private fun TopBar(content: @Composable RowScope.() -> Unit) =
 
 /** Shows the period of the map. A tap opens a dialog with the others. */
 @Composable
-private fun PeriodButton(selected: Period, onSelect: (Period) -> Unit) {
+private fun PeriodButton(selected: MapPeriod, onSelect: (MapPeriod) -> Unit) {
   var isOpen by remember { mutableStateOf(false) }
-  val description = stringResource(R.string.period_button, stringResource(selected.label))
+  var isPicking by remember { mutableStateOf(false) }
+  val picked = selected as? PickedDays
+  val description = stringResource(R.string.period_button, picked?.format() ?: selected.label())
   Row(
       Modifier.clip(CircleShape)
           .clickable(role = Role.Button) { isOpen = true }
@@ -386,8 +382,14 @@ private fun PeriodButton(selected: Period, onSelect: (Period) -> Unit) {
       Arrangement.spacedBy(4.dp),
       Alignment.CenterVertically,
   ) {
-    Text(stringResource(selected.label), style = Kit.label, maxLines = 1)
+    Text(selected.label(), style = Kit.label, maxLines = 1)
     Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(16.dp).rotate(90f), Kit.inkMuted)
+  }
+  if (isPicking) {
+    DaysDialog(picked, onDismiss = { isPicking = false }) {
+      isPicking = false
+      onSelect(it)
+    }
   }
   if (!isOpen) return
 
@@ -396,21 +398,17 @@ private fun PeriodButton(selected: Period, onSelect: (Period) -> Unit) {
       containerColor = Kit.surfaceRaised,
       title = { Text(stringResource(R.string.period_title), style = Kit.title) },
       text = {
-        Column(Modifier.selectableGroup()) {
+        // Small phones have no room for them all.
+        Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
           for (period in Period.entries) {
-            val isSelected = period == selected
-            Row(
-                Modifier.fillMaxWidth()
-                    .selectable(isSelected, role = Role.RadioButton) {
-                      isOpen = false
-                      onSelect(period)
-                    }
-                    .heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(stringResource(period.label), Modifier.weight(1f), style = Kit.rowTitle)
-              if (isSelected) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp), Kit.trail)
+            PeriodRow(stringResource(period.label), null, period == selected) {
+              isOpen = false
+              onSelect(period)
             }
+          }
+          PeriodRow(stringResource(R.string.choose_dates), picked?.format(), picked != null) {
+            isOpen = false
+            isPicking = true
           }
         }
       },
@@ -419,6 +417,21 @@ private fun PeriodButton(selected: Period, onSelect: (Period) -> Unit) {
       },
   )
 }
+
+@Composable
+private fun PeriodRow(title: String, hint: String?, isSelected: Boolean, onPick: () -> Unit) =
+    Row(
+        Modifier.fillMaxWidth()
+            .selectable(isSelected, role = Role.RadioButton, onClick = onPick)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(Modifier.weight(1f)) {
+        Text(title, style = Kit.rowTitle)
+        if (hint != null) Text(hint, style = Kit.caption)
+      }
+      if (isSelected) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp), Kit.trail)
+    }
 
 /** Off shows the routes, on shows where the time was spent. */
 @Composable

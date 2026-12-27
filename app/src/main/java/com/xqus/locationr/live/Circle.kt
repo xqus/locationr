@@ -350,6 +350,8 @@ internal class Circle(
         }
     val content = Content.decode(opened.body)
     val position = (content as? Content.At)?.position
+    val isSameEnd = position == null || position.endsAt == bond.sharedUntil
+    val sharedSince = if (isSameEnd) bond.sharedSince else position.sentAt
     if (opened.next !== bond.reading) {
       val isAnswer = bond.isAsker && !bond.reading.hasRead
       val next =
@@ -359,6 +361,8 @@ internal class Circle(
               // The friend makes new keys only after reading something.
               isConfirmed = bond.isConfirmed || !bond.isAsker || !isAnswer && opened.sending != null,
               newestAt = max(bond.newestAt, position?.sentAt ?: 0),
+              sharedUntil = position?.endsAt ?: bond.sharedUntil,
+              sharedSince = sharedSince,
           )
       val after = if (isAnswer) friend.copy(stage = Stage.Friend, since = time) else friend
       if (isAnswer) takeBack(bond)
@@ -382,7 +386,7 @@ internal class Circle(
         }
       }
     }
-    return position?.takeIf { it.endsAt > time && it.sentAt >= bond.newestAt }
+    return position?.takeIf { it.endsAt > time && it.sentAt >= bond.newestAt }?.copy(sharedSince = sharedSince)
   }
 
   /** The friend's mailbox is empty, so the newest message has ended and its key is not needed. */

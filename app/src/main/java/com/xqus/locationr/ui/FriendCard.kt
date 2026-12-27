@@ -1,13 +1,20 @@
 package com.xqus.locationr.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -29,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xqus.locationr.R
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.live.PhoneDetails
+import com.xqus.locationr.live.Share
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.distanceMeters
 import com.xqus.locationr.vault.Friend
@@ -52,13 +61,15 @@ internal fun FriendCard(
   MapSheet(onClose) {
     val position = friends.positionOf(friend)
     Title(friend, position?.let { seen(it, friends.now) }, onClose)
-    if (position == null) {
-      Text(stringResource(R.string.friend_not_seen, friend.name), style = Kit.body)
-    } else {
-      Facts(friend, position, friends.now, access.isGranted)
+    if (position != null) Facts(friend, position, friends.now, access.isGranted)
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, Kit.line, RoundedCornerShape(14.dp)).padding(12.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+      TheirSharing(friend, position)
+      RowDivider()
+      MySharing(friends, friend, onOpen)
     }
-    RowDivider()
-    MySharing(friends, friend, onOpen)
     PrimaryButton(stringResource(R.string.open_friend, friend.name), { onOpen(false) }, Modifier.fillMaxWidth())
   }
 }
@@ -125,17 +136,6 @@ private fun Facts(friend: Friend, position: LivePosition, now: Long, hasAccess: 
         style = Kit.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
     )
   }
-  RowDivider()
-  Column {
-    val end =
-        when {
-          position.isOnce -> stringResource(R.string.you_got_one_position, friend.name)
-          position.isOpenEnded -> stringResource(R.string.you_see_open, friend.name)
-          else -> stringResource(R.string.you_see_until, friend.name, clock(position.endsAt))
-        }
-    Text(end, style = Kit.label)
-    Text(stringResource(R.string.their_sharing, friend.name), style = Kit.caption)
-  }
 }
 
 private const val STALE_MILLIS = 5 * 60_000L
@@ -197,23 +197,90 @@ private fun Battery(percent: Int, power: PhoneDetails.Power?, readAt: Long?, mod
 }
 
 @Composable
+private fun TheirSharing(friend: Friend, position: LivePosition?) =
+    SharingLine(
+        from = { Avatar(friend.name, 24) },
+        to = { MyDot() },
+        title = stringResource(R.string.friend_to_you, friend.name),
+        note =
+            when {
+              position == null -> stringResource(R.string.not_sharing_now)
+              position.isOnce -> stringResource(R.string.one_position_until, clock(position.endsAt))
+              position.isOpenEnded -> stringResource(R.string.until_they_stop)
+              else -> null
+            },
+        since = position?.sharedSince ?: 0,
+        until = position?.endsAt ?: 0,
+    )
+
+@Composable
 private fun MySharing(friends: Friends, friend: Friend, onOpen: (isChanging: Boolean) -> Unit) {
   val now = rememberNow()
   val shares by friends.live.shares.collectAsStateWithLifecycle()
   val share = shares.firstOrNull { it.friendId == friend.id && !it.isStopped && it.until > now }
   val isLive = share?.isLive == true
-  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-      val mine =
+  SharingLine(
+      from = { MyDot() },
+      to = { Avatar(friend.name, 24) },
+      title = stringResource(R.string.you_to_friend, friend.name),
+      note =
           when {
-            share == null -> stringResource(R.string.friend_cannot_see_you, friend.name)
-            isLive -> stringResource(R.string.friend_sees_you, friend.name, until(share))
-            share.sent == null -> stringResource(R.string.sending_once)
-            else -> stringResource(R.string.friend_got_position, friend.name, Format.time(share.sent.at))
-          }
-      Text(mine, style = Kit.label)
-      Text(stringResource(R.string.your_sharing, friend.name), style = Kit.caption)
-    }
-    QuietButton(stringResource(if (isLive) R.string.change else R.string.share), { onOpen(isLive) })
+            share == null -> stringResource(R.string.not_sharing_now)
+            !isLive && share.sent == null -> stringResource(R.string.sending_once)
+            !isLive -> stringResource(R.string.one_position_sent, Format.time(checkNotNull(share.sent).at))
+            share.until == Share.OPEN_ENDED -> stringResource(R.string.until_you_stop_it)
+            else -> null
+          },
+      since = share?.since ?: 0,
+      until = share?.until ?: 0,
+  ) {
+    QuietButton(stringResource(if (isLive) R.string.change else R.string.share), { onOpen(isLive) }, isSmall = true)
   }
 }
+
+/**
+ * Who sees whom, and for how long still.
+ *
+ * @param note instead of the time that is left
+ * @param since when it began, or 0 if that is not known, and then there is no bar
+ */
+@Composable
+private fun SharingLine(
+    from: @Composable () -> Unit,
+    to: @Composable () -> Unit,
+    title: String,
+    note: String?,
+    since: Long,
+    until: Long,
+    button: @Composable () -> Unit = {},
+) =
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        from()
+        Icon(painterResource(R.drawable.ic_to), null, Modifier.size(14.dp, 12.dp), Kit.inkMuted)
+        to()
+      }
+      Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+        val now = rememberNow()
+        Text(title, style = Kit.label.copy(lineHeight = 18.sp))
+        if (note == null && since > 0) {
+          Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Kit.line)) {
+            Box(Modifier.fillMaxWidth(shareLeft(since, until, now)).fillMaxHeight().background(Kit.trail, CircleShape))
+          }
+        }
+        Text(
+            note ?: stringResource(R.string.until_and_left, clock(until), Format.timeLeft(until - now)),
+            style = Kit.data.copy(color = Kit.inkMuted, fontSize = 11.sp, lineHeight = 16.sp),
+        )
+      }
+      button()
+    }
+
+/** How much of the time from [since] to [until] is left, from 1 to 0. */
+internal fun shareLeft(since: Long, until: Long, now: Long): Float =
+    if (until <= since) 0f else ((until - now).toFloat() / (until - since)).coerceIn(0f, 1f)
+
+/** The user, as on the map. */
+@Composable
+private fun MyDot() =
+    Box(Modifier.size(24.dp).border(1.5.dp, Kit.trail, CircleShape).padding(4.dp).background(Kit.trail, CircleShape))
