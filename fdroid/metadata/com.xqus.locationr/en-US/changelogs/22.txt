@@ -1,0 +1,3 @@
+• While the map is open, friends' new positions show up at once instead of every 30 seconds
+• Friend requests and answers show up at once too
+• This needs the newest relay. With an older one, the app asks every 30 seconds as before
