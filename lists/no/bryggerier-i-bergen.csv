@@ -1,0 +1,13 @@
+# name: Bryggerier i Bergen
+# description: Breweries in and around Bergen. Check the opening hours before you go.
+# kind: other
+# country: NO
+# words: brewery, breweries, beer, pub, øl, bryggeri
+# source: Overture Maps, checked against visitbergen.com.
+# license: CDLA-Permissive-2.0
+name,latitude,longitude
+7 Fjell Bryggeri,60.33291,5.29595
+Bryggeriet på Zachariasbryggen,60.39521,5.3253
+Hansa Borg Bryggerier,60.29416,5.2598
+Mannebrusbryggeriet,60.24979,5.31777
+Tøsse Brygghus,60.61866,5.58575

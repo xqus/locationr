@@ -46,20 +46,6 @@ def continent_of(properties):
     return 0
 
 
-# De syv fjell. Heights from Bergen kommune:
-# bergen.kommune.no/omkommunen/fakta-om-bergen/kuriosa/bergens-fjell-hvor-hoye-er-de
-# Positions from Wikipedia, and Fløyfjellet from GeoNames.
-SEVEN = [
-    ("Ulriken", 60.37747, 5.38713, 643),
-    ("Fløyfjellet", 60.39841, 5.34489, 400),
-    ("Løvstakken", 60.36086, 5.31911, 477),
-    ("Damsgårdsfjellet", 60.37492, 5.29275, 317),
-    ("Lyderhorn", 60.37392, 5.24196, 396),
-    ("Sandviksfjellet", 60.40948, 5.34058, 417),
-    ("Rundemanen", 60.41121, 5.36135, 568),
-]
-
-
 class Writer:
     def __init__(self):
         self.out = bytearray()
@@ -287,23 +273,6 @@ def main():
         w.position(lon, lat)
     (output / "places.bin").write_bytes(w.out)
 
-    # Norwegian mountains. Heights are GeoNames' own, or else read from its terrain model.
-    peaks = [(name, lon, lat, height, True, True) for name, lat, lon, height in SEVEN]
-    seven = {name for name, *_ in SEVEN} | {"Små-Lyderhorn"}
-    for r in geonames(sources / "no/NO.txt", lambda r: r[7] in ("MT", "PK")):
-        name, lon, lat = r[1], float(r[5]), float(r[4])
-        if name in seven and 60.2 < lat < 60.5 and 5.1 < lon < 5.5:
-            continue
-        if r[15] or int(r[16]) > 0:
-            peaks.append((name, lon, lat, int(r[15] or r[16]), False, bool(r[15])))
-    w = Writer()
-    w.uint(len(peaks))
-    for name, lon, lat, height, is_seven, exact in peaks:
-        w.text(name)
-        w.position(lon, lat)
-        w.uint(height)
-        w.uint(is_seven * 2 + exact)
-    (output / "peaks.bin").write_bytes(w.out)
     for file in sorted(output.iterdir()):
         print(file.name, file.stat().st_size)
 

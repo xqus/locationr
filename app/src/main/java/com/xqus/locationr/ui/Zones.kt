@@ -3,7 +3,6 @@ package com.xqus.locationr.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,14 +53,7 @@ import kotlinx.coroutines.launch
 fun ZonesScreen(history: History, onBack: () -> Unit) {
   BackHandler(onBack = onBack)
   Page {
-    Row(
-        Modifier.clickable(role = Role.Button, onClick = onBack).heightIn(min = 48.dp),
-        Arrangement.spacedBy(6.dp),
-        Alignment.CenterVertically,
-    ) {
-      Icon(painterResource(R.drawable.ic_back), null, Modifier.size(18.dp), Kit.trail)
-      Text(stringResource(R.string.tab_share), style = Kit.label, color = Kit.trail)
-    }
+    BackLink(R.string.tab_share, onBack)
     val insights = history.insights
     if (insights == null) EmptyNote(stringResource(R.string.working)) else Zones(history, insights)
   }

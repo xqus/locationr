@@ -12,8 +12,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.geo.Geo
+import com.xqus.locationr.geo.Pois
+import com.xqus.locationr.lists.MyList
 import com.xqus.locationr.track.Insights
 import com.xqus.locationr.track.Stays
+import com.xqus.locationr.track.Visits
 import com.xqus.locationr.vault.Post
 import com.xqus.locationr.vault.TrackPoint
 import com.xqus.locationr.vault.Vault
@@ -46,6 +49,14 @@ class History(private val vault: Vault) {
 
   /** Null until worked out for the first time, then at most half a minute behind. */
   var insights by mutableStateOf<Insights?>(null)
+    internal set
+
+  /** The place lists the user has. Null until read. */
+  var lists by mutableStateOf<List<MyList>?>(null)
+    internal set
+
+  /** The visits to all the places of [lists], also of those that are off. Null until worked out for the first time. */
+  var visits by mutableStateOf<Visits?>(null)
     internal set
 
   /**
@@ -111,6 +122,24 @@ fun rememberHistory(vault: Vault): History {
           history.insights = insights
           delay(30_000)
         }
+  }
+  val lists = context.lists
+  LaunchedEffect(vault) {
+    lists.load()
+    lists.mine.collect { history.lists = it }
+  }
+  // Turning a list on or off changes nothing here, since the visits of all lists are counted.
+  val counted = history.lists?.map { it.list }
+  LaunchedEffect(vault, counted) {
+    if (counted == null) return@LaunchedEffect
+    val pois = withContext(Dispatchers.Default) { Pois(counted) }
+    history.eachPoints { points ->
+      history.visits =
+          withContext(Dispatchers.Default) {
+            Visits.of(points, pois, now = System.currentTimeMillis().takeIf { Recorder.recording.value })
+          }
+      delay(30_000)
+    }
   }
   return history
 }

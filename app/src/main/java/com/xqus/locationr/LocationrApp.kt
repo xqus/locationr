@@ -1,6 +1,7 @@
 package com.xqus.locationr
 
 import android.app.Application
+import com.xqus.locationr.lists.PlaceLists
 import com.xqus.locationr.live.LiveSharing
 import com.xqus.locationr.live.RelayMonitor
 import com.xqus.locationr.live.Settings
@@ -26,6 +27,8 @@ class LocationrApp : Application() {
   lateinit var live: LiveSharing
     private set
 
+  val lists by lazy { PlaceLists(this) }
+
   override fun onCreate() {
     super.onCreate()
     vault = Vault(this)
@@ -49,11 +52,12 @@ class LocationrApp : Application() {
     live.init()
   }
 
-  /** Deletes the history, the friends and their keys, and ends all sharing. */
+  /** Deletes the history, the friends and their keys, and which place lists were chosen, and ends all sharing. */
   fun startOver() {
     live.endAll()
     settings.clearSharing()
     monitor.clear()
+    lists.clear()
     lock.startOver()
   }
 

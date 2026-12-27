@@ -59,7 +59,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.Grid
-import com.xqus.locationr.geo.Peak
+import com.xqus.locationr.geo.Poi
+import com.xqus.locationr.geo.Pois
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.track.Hotspot
 import com.xqus.locationr.track.Hotspots
@@ -91,9 +92,9 @@ private enum class Period(val label: Int) {
 }
 
 /**
- * @param peak to be shown first, larger than the others
+ * @param place to be shown first, larger than the others
  * @param wantsFriends true to open the friends, as the notification does
- * @param onPeaks opens the list of peaks
+ * @param onList opens a place list
  * @param onDay opens a day of the timeline
  */
 @Composable
@@ -101,10 +102,10 @@ fun MapScreen(
     history: History,
     access: LocationAccess,
     friends: Friends,
-    peak: Peak?,
+    place: Poi?,
     wantsFriends: Boolean,
     onFriendsShown: () -> Unit,
-    onPeaks: () -> Unit,
+    onList: (String) -> Unit,
     onDay: (LocalDate) -> Unit,
     onLock: () -> Unit,
     onDeleteEverything: () -> Unit,
@@ -125,8 +126,8 @@ fun MapScreen(
   }
   /** The id of the friend who was tapped on the map. */
   var tapped by remember { mutableStateOf<String?>(null) }
-  /** The index of the peak that was tapped on the map. */
-  var tappedPeak by remember { mutableStateOf<Int?>(null) }
+  /** The index of the place that was tapped, and the lists it is an index into on the map. */
+  var tappedPlace by remember { mutableStateOf<Pair<Pois, Int>?>(null) }
   /** The friend to center on, and how many times one was picked. */
   var focus by remember { mutableStateOf<Pair<LivePosition, Int>?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
@@ -163,24 +164,28 @@ fun MapScreen(
         if (showsHotspots) hotspots?.squares.orEmpty().let { MapContent(squares = it, fit = aroundTheTop(it)) }
         else routes(summary ?: Summary.Empty, history)
       }
-  val here = rememberHere(history, access)
-  val peakPins =
-      remember(history.geo, insights, peak) {
-        val geo = history.geo
-        if (geo == null || insights == null) null
-        else PeakPins(geo.peaks, insights.peaks.keys, geo.peaks.indexOf(peak).takeIf { it >= 0 })
+  val visits = history.visits
+  val placePins =
+      remember(visits, history.lists, place) {
+        val on = history.lists?.filter { it.isOn }?.map { it.list }
+        if (visits == null || on == null) null else PlacePins(
+              visits.pois,
+              visits.byPlace.keys,
+              on,
+              visits.pois.places.indexOf(place).takeIf { it >= 0 },
+          )
       }
   val content =
-      remember(ofHistory, friendPins, peakPins, focus, history.zones, peak) {
+      remember(ofHistory, friendPins, placePins, focus, history.zones, place) {
         val picked = focus?.first
         ofHistory.copy(
             zones = history.zones.orEmpty(),
-            peaks = peakPins,
+            places = placePins,
             friends = friendPins,
             fit =
                 when {
                   picked != null -> listOf(picked.latitude to picked.longitude)
-                  peak != null -> around(peak)
+                  place != null -> around(place)
                   else -> ofHistory.fit
                 },
         )
@@ -188,14 +193,14 @@ fun MapScreen(
   Box(Modifier.fillMaxSize()) {
     TrackMap(
         content = content,
-        ready = peak != null || if (showsHotspots) hotspots != null else summary != null,
+        ready = place != null || if (showsHotspots) hotspots != null else summary != null,
         insets = MapInsets(top = 120.dp, bottom = 260.dp, side = 96.dp),
         modifier = Modifier.fillMaxSize(),
         fitKey = showsHotspots to focus?.second,
         showPosition = access.isGranted,
         followRequest = follow,
         onFriend = { tapped = it },
-        onPeak = { tappedPeak = it },
+        onPlace = { index -> visits?.let { tappedPlace = it.pois to index } },
         onFailed = { mapFailed = it },
     )
     Column(
@@ -263,24 +268,23 @@ fun MapScreen(
         onClose = { tapped = null },
     )
   }
-  val geo = history.geo
-  tappedPeak?.let { index ->
-    if (geo != null && insights != null) {
-      PeakCard(
-          geo,
-          insights,
+  tappedPlace?.let { (pois, index) ->
+    // Another list may have been added since, and then the index is of something else.
+    if (visits != null && visits.pois === pois) {
+      PlaceCard(
+          visits,
           index,
-          isListed = index in listedPeaks(geo, insights, here),
+          history.geo,
           access,
-          onHike = {
-            tappedPeak = null
+          onDay = {
+            tappedPlace = null
             onDay(it)
           },
-          onPeaks = {
-            tappedPeak = null
-            onPeaks()
+          onList = {
+            tappedPlace = null
+            onList(it)
           },
-          onClose = { tappedPeak = null },
+          onClose = { tappedPlace = null },
       )
     }
   }
@@ -317,11 +321,11 @@ private fun aroundTheTop(squares: List<Hotspot>): List<Pair<Double, Double>> {
   return near + listOf(top.first - north to top.second - east, top.first + north to top.second + east)
 }
 
-/** Enough of the land around a peak to see where it is. */
-private fun around(peak: Peak): List<Pair<Double, Double>> {
+/** Enough of the land around a place to see where it is. */
+private fun around(place: Poi): List<Pair<Double, Double>> {
   val north = 0.015
-  val east = north / cos(Math.toRadians(peak.latitude))
-  return listOf(peak.latitude - north to peak.longitude - east, peak.latitude + north to peak.longitude + east)
+  val east = north / cos(Math.toRadians(place.latitude))
+  return listOf(place.latitude - north to place.longitude - east, place.latitude + north to place.longitude + east)
 }
 
 private fun routes(summary: Summary, history: History): MapContent {

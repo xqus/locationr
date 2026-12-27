@@ -59,6 +59,30 @@ android {
   }
 }
 
+/** Puts the place lists that start on in the app. The rest are downloaded by those who want them. */
+abstract class ShipLists : DefaultTask() {
+  @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val lists: DirectoryProperty
+
+  @get:OutputDirectory abstract val assets: DirectoryProperty
+
+  @TaskAction
+  fun ship() {
+    val from = lists.get().asFile
+    val to = assets.get().asFile
+    to.deleteRecursively()
+    from
+        .walk()
+        .filter { it.extension == "csv" && "# start: on" in it.useLines { lines -> lines.takeWhile { it.startsWith("#") }.toList() } }
+        .forEach { it.copyTo(to.resolve("lists").resolve(it.relativeTo(from))) }
+  }
+}
+
+val shipLists = tasks.register<ShipLists>("shipLists") { lists = rootProject.layout.projectDirectory.dir("lists") }
+
+androidComponents {
+  onVariants { it.sources.assets?.addGeneratedSourceDirectory(shipLists, ShipLists::assets) }
+}
+
 dependencies {
   implementation(project(":recorder"))
   implementation(libs.androidx.camera.camera2)

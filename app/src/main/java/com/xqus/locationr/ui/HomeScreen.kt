@@ -36,7 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.xqus.locationr.R
-import com.xqus.locationr.geo.Peak
+import com.xqus.locationr.geo.Poi
 import com.xqus.locationr.vault.Vault
 import java.time.LocalDate
 
@@ -62,22 +62,24 @@ fun HomeScreen(
   val access = rememberLocationAccess()
   val friends = rememberFriends(vault)
   var tab by remember { mutableStateOf(Tab.Map) }
-  var section by remember { mutableStateOf(Section.Peaks) }
-  /** Picked in the list of peaks, until the user goes elsewhere. */
-  var peak by remember { mutableStateOf<Peak?>(null) }
+  var section by remember { mutableStateOf(Section.Explore) }
+  /** What the section with the place lists shows. */
+  var explore by remember { mutableStateOf<Explore>(Explore.Start) }
+  /** Picked in a place list, until the user goes elsewhere. */
+  var place by remember { mutableStateOf<Poi?>(null) }
   /** Picked on the map, until the user goes elsewhere. */
   var day by remember { mutableStateOf<LocalDate?>(null) }
   var showsZones by remember { mutableStateOf(false) }
   LaunchedEffect(wantsFriends) {
     if (wantsFriends) {
-      peak = null
+      place = null
       tab = Tab.Map
     }
   }
-  BackHandler(tab != Tab.Map || peak != null) {
-    // From a peak back to the list it was picked in.
-    tab = if (peak != null) Tab.Places else Tab.Map
-    peak = null
+  BackHandler(tab != Tab.Map || place != null) {
+    // From a place back to the list it was picked in.
+    tab = if (place != null) Tab.Places else Tab.Map
+    place = null
   }
 
   Box(Modifier.fillMaxSize().background(Kit.surface)) {
@@ -87,16 +89,17 @@ fun HomeScreen(
               history,
               access,
               friends,
-              peak,
+              place,
               wantsFriends,
               onFriendsShown,
-              onPeaks = {
-                peak = null
-                section = Section.Peaks
+              onList = {
+                place = null
+                section = Section.Explore
+                explore = Explore.One(it)
                 tab = Tab.Places
               },
               onDay = {
-                peak = null
+                place = null
                 day = it
                 tab = Tab.Timeline
               },
@@ -104,8 +107,8 @@ fun HomeScreen(
               onDeleteEverything,
           )
       Tab.Timeline -> TimelineScreen(history, day)
-      Tab.Places -> PlacesScreen(history, access, section, onSection = { section = it }) {
-            peak = it
+      Tab.Places -> PlacesScreen(history, access, section, onSection = { section = it }, explore, onExplore = { explore = it }) {
+            place = it
             tab = Tab.Map
           }
       Tab.Scan -> ScanScreen(history, vault, access) {
@@ -116,9 +119,10 @@ fun HomeScreen(
           if (showsZones) ZonesScreen(history) { showsZones = false } else ShareScreen(history) { showsZones = true }
     }
     BottomNav(tab, Modifier.align(Alignment.BottomCenter)) {
-      peak = null
+      place = null
       day = null
       showsZones = false
+      explore = Explore.Start
       tab = it
     }
   }

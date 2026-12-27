@@ -39,7 +39,6 @@ class InsightsTest {
     assertEquals(195, geo.countries.mapIndexed { i, it -> it.counted == i }.count { it })
     assertEquals(15, geo.regionTotals[geo.norway])
     assertEquals(357, geo.kommuner.size)
-    assertEquals(7, geo.peaks.count { it.isOfSeven })
   }
 
   @Test
@@ -124,15 +123,6 @@ class InsightsTest {
   }
 
   @Test
-  fun summitsCountTheDays() {
-    val up = { day: Int -> listOf(point(at(day, 12), 60.3776, 5.3868), point(at(day, 13), 60.3700, 5.3500)) }
-    val result = Insights.of(up(20) + up(21), geo, null, zone)
-    val ulriken = result.summits.entries.single { geo.peaks[it.key].name == "Ulriken" }.value
-    assertEquals(2, ulriken.days)
-    assertEquals(at(20, 12), ulriken.first)
-  }
-
-  @Test
   fun largerSquaresKeepAllTheTime() {
     val small = List(12) { Hotspot(Grid.cell(60.39 + it * 0.003, 5.32), HOUR) }
     val large = Hotspots.merge(small, 4)
@@ -171,13 +161,6 @@ class InsightsTest {
     val shared = ShareCard.withoutPrivatePlaces(Tracks.summarize(points).legs, result)
     assertTrue(shared.isNotEmpty())
     assertTrue(shared.flatMap { it.points }.all { it.latitude > 60.3944 })
-  }
-
-  @Test
-  fun summitCountsWhenReached() {
-    val result = insights(point(at(21, 12), 60.3776, 5.3868), point(at(21, 13), 60.3700, 5.3500))
-    assertEquals(listOf("Ulriken"), result.peaks.keys.map { geo.peaks[it].name }.filter { it == "Ulriken" })
-    assertFalse(result.peaks.keys.any { geo.peaks[it].name == "Løvstakken" })
   }
 
   @Test

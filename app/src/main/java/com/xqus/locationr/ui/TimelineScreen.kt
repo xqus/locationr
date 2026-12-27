@@ -23,12 +23,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.Geo
+import com.xqus.locationr.geo.Kind
 import com.xqus.locationr.track.Insights
 import com.xqus.locationr.track.Spot
 import com.xqus.locationr.track.Stay
 import com.xqus.locationr.track.Summary
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.at
+import com.xqus.locationr.track.Visits
 import com.xqus.locationr.track.distanceMeters
 import com.xqus.locationr.vault.Post
 import com.xqus.locationr.vault.TrackPoint
@@ -50,7 +52,7 @@ private sealed interface Event {
     override val time = post.timeMillis
   }
 
-  class Reached(val name: String, val height: Int, override val time: Long) : Event
+  class Reached(val name: String, val height: Int?, override val time: Long) : Event
 }
 
 /** What happened in one [span] from [start], and in each day or month of it. */
@@ -87,6 +89,7 @@ fun TimelineScreen(history: History, day: LocalDate? = null) = Page {
   val zone = ZoneId.systemDefault()
   val geo = history.geo
   val insights = history.insights
+  val visits = history.visits
   val zones = history.zones
   var openZone by remember { mutableStateOf<Zone?>(null) }
   openZone?.let { ZoneSheet(history, it) { openZone = null } }
@@ -111,9 +114,9 @@ fun TimelineScreen(history: History, day: LocalDate? = null) = Page {
 
   // The chapter before stays on the screen for the moment that the next one takes to work out.
   val worked by
-      produceState<Chapter?>(null, span, start, insights, zones, history.points, history.posts) {
-        if (geo != null && insights != null && zones != null) {
-          value = withContext(Dispatchers.Default) { chapter(history, geo, insights, span, start, zone, names) }
+      produceState<Chapter?>(null, span, start, insights, visits, zones, history.points, history.posts) {
+        if (geo != null && insights != null && visits != null && zones != null) {
+          value = withContext(Dispatchers.Default) { chapter(history, geo, insights, visits, span, start, zone, names) }
         }
       }
   val chapter = worked
@@ -282,7 +285,7 @@ private fun EventRow(event: Event, date: LocalDate, zone: ZoneId, onOpen: (Stay)
               event.name,
               R.drawable.ic_peak,
               Tone.Summit,
-              stringResource(R.string.reached_height, event.height),
+              event.height?.let { stringResource(R.string.reached_height, it) } ?: stringResource(R.string.reached),
               Format.time(event.time),
           )
     }
@@ -291,6 +294,7 @@ private fun chapter(
     history: History,
     geo: Geo,
     insights: Insights,
+    visits: Visits,
     span: Span,
     start: LocalDate,
     zone: ZoneId,
@@ -307,12 +311,12 @@ private fun chapter(
         val isPrivate =
             insights.isPrivate(stay.latitude, stay.longitude) ||
                 zones.any { it.isPrivate && it.contains(stay.latitude, stay.longitude) }
-        Event.Stayed(stay, nameOf(stay, geo, insights, zones, names), isPrivate)
+        Event.Stayed(stay, nameOf(stay, geo, insights, visits, zones, names), isPrivate)
       } +
           history.posts.filter { it.timeMillis in from until to }.map { Event.Scanned(it) } +
-          insights.peaks
-              .filterValues { it in from until to }
-              .map { (index, time) -> Event.Reached(geo.peaks[index].name, geo.peaks[index].height, time) }
+          visits.byPlace
+              .filter { (index, visit) -> visits.pois.places[index].kind == Kind.Peak && visit.first in from until to }
+              .map { (index, visit) -> visits.pois.places[index].let { Event.Reached(it.name, it.height, visit.first) } }
 
   val positions =
       stays
@@ -332,14 +336,14 @@ private fun chapter(
           .mapNotNull { it.key }
   val parts =
       (if (withParts) span.parts(start) else emptyList())
-          .map { chapter(history, geo, insights, span.part!!, it, zone, names, withParts = false) }
+          .map { chapter(history, geo, insights, visits, span.part!!, it, zone, names, withParts = false) }
           .filterNot { it.isEmpty }
           // The newest first, since that is where people look.
           .reversed()
   return Chapter(span, start, towns, summary, events.sortedBy { it.time }, parts)
 }
 
-private fun nameOf(stay: Stay, geo: Geo, insights: Insights, zones: List<Zone>, names: Names): String {
+private fun nameOf(stay: Stay, geo: Geo, insights: Insights, visits: Visits, zones: List<Zone>, names: Names): String {
   zones.at(stay.latitude, stay.longitude)?.let { return it.name }
   fun isAt(spot: Spot?) =
       spot != null && distanceMeters(spot.latitude, spot.longitude, stay.latitude, stay.longitude) < 200
@@ -348,10 +352,12 @@ private fun nameOf(stay: Stay, geo: Geo, insights: Insights, zones: List<Zone>, 
   if (isAt(insights.work) && !zones.hasName(names.work)) return names.work
   // Someone who stops at a summit is at the summit, not in the nearest village.
   val peak =
-      insights.peaks.keys.firstOrNull {
-        distanceMeters(geo.peaks[it].latitude, geo.peaks[it].longitude, stay.latitude, stay.longitude) < 200
-      }
-  if (peak != null) return geo.peaks[peak].name
+      visits.byPlace.keys
+          .map { visits.pois.places[it] }
+          .firstOrNull {
+            it.kind == Kind.Peak && distanceMeters(it.latitude, it.longitude, stay.latitude, stay.longitude) < 200
+          }
+  if (peak != null) return peak.name
   return geo.nameOf(stay.latitude, stay.longitude) ?: names.unnamed
 }
 
