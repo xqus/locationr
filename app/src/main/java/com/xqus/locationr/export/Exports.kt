@@ -107,7 +107,7 @@ class Exports(
         val posts: Int,
         val zones: Int,
         val skipped: Int,
-        /** Whether any place list was added or turned off. */
+        /** Whether any place list was added. */
         val hasLists: Boolean,
     ) : Restoring
   }

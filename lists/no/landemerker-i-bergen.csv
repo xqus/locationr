@@ -1,0 +1,65 @@
+# name: Landmarks in Bergen
+# description: Old wooden houses, churches, fortresses, museums and parks in and around Bergen.
+# kind: landmark
+# country: NO
+# words: sights, attractions, museum, church, severdigheter, landemerker, landemerke, kirke, festning, park, Vestland
+# source: Positions from OpenStreetMap contributors, GeoNames and Overture Maps.
+# license: ODbL-1.0
+name,latitude,longitude,within
+Akvariet i Bergen,60.3997,5.30337,
+Alvøen,60.35361,5.19139,250
+Arboretet på Milde,60.25658,5.27554,300
+Bergen domkirke,60.39385,5.33088,
+Bergen Kunsthall,60.38978,5.32651,
+Bergenhus festning,60.40023,5.31859,150
+Bergens Sjøfartsmuseum,60.38695,5.3192,
+Botanisk hage på Nygårdshøyden,60.38728,5.32223,
+Brann Stadion,60.36697,5.35744,150
+Bryggen i Bergen,60.39755,5.32237,
+Bryggens Museum,60.39823,5.32257,
+Christiestøtten,60.38803,5.32196,
+Damsgård hovedgård,60.38335,5.30205,
+Den Nationale Scene,60.39248,5.32004,
+Fana kirke,60.2633,5.34846,
+Fantoft stavkirke,60.33930,5.35328,
+Fisketorget i Bergen,60.39468,5.32432,
+Fløibanen,60.39641,5.32857,
+Fredriksberg festning,60.39658,5.30937,
+Gamle Bergen,60.41813,5.3094,150
+Gamlehaugen,60.34272,5.33654,150
+Grieghallen,60.38875,5.32793,
+Hellen fort,60.43262,5.28862,150
+Holbergstatuen,60.3943,5.32581,
+Hordamuseet,60.27126,5.32487,150
+Håkonshallen,60.39972,5.31742,75
+Johanneskirken,60.38856,5.31934,
+KODE kunstmuseum,60.3893,5.32889,
+Korskirken,60.39487,5.32778,
+Kvarven fort,60.39647,5.24146,200
+Lepramuseet St. Jørgens Hospital,60.39165,5.33291,
+Lille Lungegårdsvannet,60.39072,5.32871,200
+Lysekloster ruiner,60.22753,5.40531,150
+Mariakirken i Bergen,60.39891,5.32345,75
+Marken,60.39191,5.33119,
+Naturhistorisk museum,60.38804,5.32141,
+Nordnesparken,60.39889,5.30433,150
+Norges Fiskerimuseum,60.40781,5.32117,
+Nygårdsparken,60.38395,5.32801,250
+Nykirken,60.39709,5.31336,
+Ole Bull-statuen,60.39164,5.32372,
+Ole Bulls villa på Lysøen,60.21098,5.36882,200
+Rosenkrantztårnet,60.39904,5.3183,75
+Schøtstuene,60.39845,5.3238,75
+Siljustøl,60.29291,5.30366,150
+Sjømannsmonumentet,60.39334,5.32451,
+Skansen brannstasjon,60.39721,5.32992,
+Skuteviken,60.40236,5.32141,150
+Stadsporten,60.39049,5.3364,
+Stoltzekleiven,60.4123,5.335,150
+Svartediket,60.38599,5.36673,300
+Sverresborg,60.40098,5.32097,
+Tekstilindustrimuseet i Salhus,60.50781,5.27118,
+Theta Museum,60.39765,5.32403,50
+Torgallmenningen,60.39276,5.32391,
+Troldhaugen,60.31977,5.33071,150
+VilVite,60.38159,5.32979,

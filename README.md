@@ -47,8 +47,8 @@ A debug build has `DemoReceiver`, which fills the vault with made-up trips. It i
 on the phone.
 
 The peaks, landmarks and other places to visit are lists in `lists/`, and [anyone can add one](lists/README.md).
-Those that start on are built into the app. The rest are published with the website, with an index made
-by `tools/build_lists.py`, and the app downloads the ones that someone adds.
+They are published with the website, with an index made by `tools/build_lists.py`. The app starts without any,
+and downloads the ones that someone adds.
 
 ## How the history is protected
 

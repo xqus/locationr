@@ -3,7 +3,6 @@
 # kind: landmark
 # country: NO
 # words: sights, attractions, severdigheter, stavkirke, stave church, fyr, festning, foss, museum, Norge
-# start: on
 # source: Positions from OpenStreetMap contributors, GeoNames and Overture Maps.
 # license: ODbL-1.0
 name,latitude,longitude,within

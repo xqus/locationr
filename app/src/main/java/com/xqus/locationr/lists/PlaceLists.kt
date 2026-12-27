@@ -19,31 +19,18 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The lists the user has. A list that is off keeps its visits, but is not on the map. */
-class MyList(val list: PlaceList, val isOn: Boolean, /** Added by the user, who can remove it again. */ val isAdded: Boolean)
+class MyList(val list: PlaceList, val isOn: Boolean)
+
+/** What to take from a backup: the lists that are not on this phone. */
+fun toRestore(saved: List<SavedList>, added: Set<String>): List<SavedList> =
+    saved.distinctBy { it.id }.filter { it.id !in added && ListIndex.isId(it.id) }
 
 /**
- * What to take from a backup, when nothing that the user chose on this phone may change: the lists
- * that are not here, and which of those that came with the app to turn off.
- *
- * @param hasChosen whether the user has added a list or turned one on or off on this phone
- */
-fun toRestore(saved: List<SavedList>, shipped: Set<String>, added: Set<String>, hasChosen: Boolean): List<SavedList> =
-    saved.distinctBy { it.id }.filter { list ->
-      when (list.id) {
-        // Such a list may have been added before it came with the app.
-        in shipped -> !list.isOn && !hasChosen
-        in added -> false
-        else -> list.text != null && ListIndex.isId(list.id)
-      }
-    }
-
-/**
- * The place lists. Those that start on came with the app, and the rest are downloaded from the
- * project's website, which GitHub serves. The index of all lists is downloaded whole: searching and
- * sorting happen on the phone, so nobody learns what was searched for or from where.
+ * The place lists. There are none until the user adds one, which downloads it from the project's
+ * website, which GitHub serves. The index of all lists is downloaded whole: searching and sorting
+ * happen on the phone, so nobody learns what was searched for or from where.
  */
 class PlaceLists(context: Context) {
-  private val assets = context.assets
   private val folder = File(context.filesDir, "lists")
   private val indexFile = File(folder, "index.json")
   private val prefs = context.getSharedPreferences("lists", Context.MODE_PRIVATE)
@@ -59,14 +46,14 @@ class PlaceLists(context: Context) {
 
   suspend fun setOn(id: String, isOn: Boolean) = locked {
     prefs.edit().putStringSet(OFF, if (isOn) ids(OFF) - id else ids(OFF) + id).apply()
-    mineFlow.value = mineFlow.value?.map { if (it.list.id == id) MyList(it.list, isOn, it.isAdded) else it }
+    mineFlow.value = mineFlow.value?.map { if (it.list.id == id) MyList(it.list, isOn) else it }
   }
 
   /** @throws IOException if the list could not be downloaded */
   suspend fun add(entry: ListEntry) = locked {
     val list = download(entry)
     prefs.edit().putStringSet(ADDED, ids(ADDED) + entry.id).putStringSet(OFF, ids(OFF) - entry.id).apply()
-    mineFlow.value = mineFlow.value.orEmpty().filter { it.list.id != entry.id } + MyList(list, isOn = true, isAdded = true)
+    mineFlow.value = mineFlow.value.orEmpty().filter { it.list.id != entry.id } + MyList(list, isOn = true)
   }
 
   suspend fun remove(id: String) = locked {
@@ -87,39 +74,32 @@ class PlaceLists(context: Context) {
     val entries = ListIndex.parse(text)
     if (entries.isEmpty()) throw IOException("Not an index")
     write(indexFile, text.toByteArray())
-    val used = mineFlow.value.orEmpty().associate { it.list.id to hash(bytesOf(it.list.id)) }
+    val used = mineFlow.value.orEmpty().associate { it.list.id to hash(file(it.list.id).readBytes()) }
     val changed = entries.filter { it.id in used && it.sha256 != used[it.id] }
     changed.forEach(::download)
     prefs.edit().putLong(CHECKED, now).apply()
     if (changed.isEmpty()) indexFlow.value = entries else read()
   }
 
-  /** What a backup needs to bring the user's choice of lists to another phone. */
+  /** What a backup needs to bring the user's lists to another phone. */
   suspend fun saved(): List<SavedList> = locked {
     if (mineFlow.value == null) read()
-    mineFlow.value.orEmpty().filter { it.isAdded || !it.isOn }.map {
-      SavedList(it.list.id, it.isOn, if (it.isAdded) String(bytesOf(it.list.id)) else null)
-    }
+    mineFlow.value.orEmpty().map { SavedList(it.list.id, it.isOn, file(it.list.id).readText()) }
   }
 
   /**
-   * Adds the lists that are not here, without a download, and changes nothing that the user chose here.
+   * Adds the lists that are not here, without a download, and leaves those that are here as they are.
    *
-   * @return whether anything was changed
+   * @return whether any was added
    */
   suspend fun restore(saved: List<SavedList>): Boolean = locked {
-    val shipped = shipped().toSet()
-    val hasChosen = prefs.contains(OFF) || prefs.contains(ADDED)
-    val (known, new) = toRestore(saved, shipped, ids(ADDED), hasChosen).partition { it.id in shipped }
-    val readable = new.filter { PlaceList.parse(it.id, it.text!!) != null }
-    if (known.isEmpty() && readable.isEmpty()) return@locked false
-    // Before the files, because the first read after an update removes some.
-    if (mineFlow.value == null) read()
-    readable.forEach { write(file(it.id), it.text!!.toByteArray()) }
+    val new = toRestore(saved, ids(ADDED)).filter { PlaceList.parse(it.id, it.text) != null }
+    if (new.isEmpty()) return@locked false
+    new.forEach { write(file(it.id), it.text.toByteArray()) }
     prefs
         .edit()
-        .putStringSet(ADDED, ids(ADDED) + readable.map { it.id })
-        .putStringSet(OFF, ids(OFF) + (known + readable).filter { !it.isOn }.map { it.id })
+        .putStringSet(ADDED, ids(ADDED) + new.map { it.id })
+        .putStringSet(OFF, ids(OFF) + new.filter { !it.isOn }.map { it.id })
         .apply()
     read()
     true
@@ -139,32 +119,21 @@ class PlaceLists(context: Context) {
 
   private fun read() {
     if (prefs.getInt(VERSION, 0) != BuildConfig.VERSION_CODE) {
-      // The lists that came with this version may be newer than what was downloaded before it.
-      shipped().forEach { file(it).delete() }
+      // Someone who has just updated the app looks for the new lists, also if they looked earlier today.
       prefs.edit().putInt(VERSION, BuildConfig.VERSION_CODE).remove(CHECKED).apply()
     }
     val off = ids(OFF)
-    val shipped = shipped()
-    val added = ids(ADDED).filter { it !in shipped }
     mineFlow.value =
-        (shipped + added).mapNotNull { id ->
-          runCatching { PlaceList.parse(id, String(bytesOf(id))) }.getOrNull()?.let { MyList(it, id !in off, id in added) }
+        ids(ADDED).mapNotNull { id ->
+          runCatching { PlaceList.parse(id, file(id).readText()) }.getOrNull()?.let { MyList(it, id !in off) }
         }
     indexFlow.value = if (indexFile.exists()) ListIndex.parse(indexFile.readText()) else emptyList()
   }
-
-  private fun shipped(): List<String> =
-      assets.list("lists").orEmpty().flatMap { country ->
-        assets.list("lists/$country").orEmpty().map { "$country/${it.removeSuffix(".csv")}" }
-      }
 
   private fun file(id: String): File {
     require(ListIndex.isId(id))
     return File(folder, "$id.csv")
   }
-
-  private fun bytesOf(id: String): ByteArray =
-      file(id).takeIf { it.exists() }?.readBytes() ?: assets.open("lists/$id.csv").use { it.readBytes() }
 
   private fun download(entry: ListEntry): PlaceList {
     val bytes = fetch("${entry.id}.csv", MAX_LIST_BYTES)

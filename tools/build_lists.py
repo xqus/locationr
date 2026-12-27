@@ -17,7 +17,7 @@ from pathlib import Path
 LISTS = Path(__file__).resolve().parent.parent / "lists"
 KINDS = ("peak", "landmark", "other")
 NEEDED = ("name", "description", "kind", "source", "license")
-ALLOWED = (*NEEDED, "country", "words", "start")
+ALLOWED = (*NEEDED, "country", "words")
 COLUMNS = ("name", "latitude", "longitude", "kind", "height", "within")
 MAX_PLACES = 5_000
 # Up to this many places the index holds each one, and else only the squares of about 1 km they are in.
@@ -45,8 +45,6 @@ def read(path):
     wrong += [f"the top does not say '# {key}: ...'" for key in NEEDED if not about.get(key)]
     if about.get("kind", "peak") not in KINDS:
         wrong.append(f"kind must be one of {', '.join(KINDS)}")
-    if about.get("start", "on") != "on":
-        wrong.append("start can only be 'on'")
     if about.get("country") and not re.fullmatch("[A-Z]{2}", about["country"]):
         wrong.append("country must be two capital letters, such as NO")
     if '"' in "".join(lines[top : top + 1]) or top == len(lines):

@@ -27,7 +27,7 @@ class BackupTest {
           listOf(Post("ÆIN", 14, 1_798_000_000_000, 60.39, 5.32), Post("ABC", null, 1, Double.NaN, Double.NaN)),
           listOf(Zone("Hytta på fjellet", 60.5, 6.1, 250, true)),
           // The first is longer than a chunk.
-          listOf(SavedList("no/bryggerier", false, "Ægir\n".repeat(20_000)), SavedList("no/peaks", false, null)),
+          listOf(SavedList("no/bryggerier", false, "Ægir\n".repeat(20_000)), SavedList("no/peaks", true, "")),
       )
 
   // Few rounds, to be fast.
@@ -57,17 +57,11 @@ class BackupTest {
 
   @Test
   fun `restored lists change nothing that was chosen here`() {
-    val added = SavedList("no/bryggerier", true, "text")
-    val off = SavedList("no/peaks", false, null)
-    val unknown = SavedList("no/gone", false, null)
-    val unsafe = SavedList("../secret", true, "text")
-    val saved = listOf(added, added, off, unknown, unsafe)
-    val shipped = setOf("no/peaks", "no/landmarks")
-    assertEquals(listOf(added, off), toRestore(saved, shipped, emptySet(), hasChosen = false))
-    assertEquals(listOf(added), toRestore(saved, shipped, emptySet(), hasChosen = true))
-    assertEquals(emptyList<SavedList>(), toRestore(saved, shipped, setOf("no/bryggerier"), hasChosen = true))
-    // It comes with the app now, and is on already.
-    assertEquals(listOf(off), toRestore(saved, shipped + added.id, emptySet(), hasChosen = false))
+    val brewery = SavedList("no/bryggerier", true, "text")
+    val off = SavedList("no/peaks", false, "text")
+    val saved = listOf(brewery, brewery, off, SavedList("../secret", true, "text"))
+    assertEquals(listOf(brewery, off), toRestore(saved, emptySet()))
+    assertEquals(listOf(off), toRestore(saved, setOf("no/bryggerier")))
   }
 
   @Test

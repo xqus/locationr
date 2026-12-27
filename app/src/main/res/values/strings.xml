@@ -634,6 +634,8 @@
     <string name="suggest_change_hint">Opens the list on GitHub.</string>
     <string name="show_list_on_map">Show %s on the map</string>
     <string name="remove_list">Remove this list</string>
+    <string name="remove_list_hint">You can add it again from \"Find more lists\". Your visits are not lost.</string>
+    <string name="no_lists">Add the lists you want, such as peaks or landmarks near you. Their places show on the map, and are ticked off when you have been there. Earlier visits count too.</string>
     <string name="open_list">Open list</string>
     <string name="see_the_day">See the day</string>
     <string name="heights_note">\"About\" means that the height is read from a rough terrain model.</string>

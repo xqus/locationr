@@ -180,7 +180,10 @@ private fun Steps(wizard: ShareWizard) =
 private fun WhatStep(wizard: ShareWizard, zones: List<Zone>, visits: Visits, onZones: () -> Unit) {
   var isPicking by remember { mutableStateOf(false) }
   val lists = visits.pois.lists
-  LaunchedEffect(lists) { if (lists.none { it.id == wizard.listId }) wizard.listId = visits.bestList()?.id }
+  LaunchedEffect(lists) {
+    if (lists.none { it.id == wizard.listId }) wizard.listId = visits.bestList()?.id
+    if (lists.isEmpty() && Thing.OneList in wizard.things) wizard.toggle(Thing.OneList)
+  }
   val list = lists.firstOrNull { it.id == wizard.listId }
   Headline(stringResource(R.string.share_what))
   Text(stringResource(R.string.share_what_intro), style = Kit.body, color = Kit.inkMuted)

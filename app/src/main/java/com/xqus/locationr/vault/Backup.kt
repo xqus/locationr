@@ -15,27 +15,26 @@ import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
-/** A place list that the user added, or one that came with the app and was turned off. */
+/** A place list that the user added. */
 data class SavedList(
     val id: String,
     val isOn: Boolean,
-    /** The whole list, so that restoring it asks nobody for it. Null for one that came with the app. */
-    val text: String?,
+    /** The whole list, so that restoring it asks nobody for it. */
+    val text: String,
 ) {
   fun encode(): ByteArray {
     val bytes = ByteArrayOutputStream()
     val output = DataOutputStream(bytes)
     output.writeUTF(id)
     output.writeBoolean(isOn)
-    output.writeBoolean(text != null)
-    if (text != null) output.write(text.toByteArray())
+    output.write(text.toByteArray())
     return bytes.toByteArray()
   }
 
   companion object {
     fun decode(bytes: ByteArray): SavedList {
       val input = DataInputStream(bytes.inputStream())
-      return SavedList(input.readUTF(), input.readBoolean(), if (input.readBoolean()) String(input.readBytes()) else null)
+      return SavedList(input.readUTF(), input.readBoolean(), String(input.readBytes()))
     }
   }
 }

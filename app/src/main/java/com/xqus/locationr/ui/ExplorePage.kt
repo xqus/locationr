@@ -134,6 +134,11 @@ private fun Start(
     onPlace: (Poi) -> Unit,
 ) {
   Headline(stringResource(R.string.places_to_visit))
+  if (lists.isEmpty()) {
+    Text(stringResource(R.string.no_lists), style = Kit.body)
+    PrimaryButton(stringResource(R.string.find_lists), { onPage(Explore.Find) }, Modifier.fillMaxWidth())
+    return
+  }
   var query by remember { mutableStateOf("") }
   SearchField(query, stringResource(R.string.search_places)) { query = it }
   if (query.isNotBlank()) {
@@ -358,6 +363,13 @@ private fun One(
       Text(stringResource(R.string.show_on_map), Modifier.weight(1f), style = Kit.rowTitle)
       LakeSwitch(mine.isOn)
     }
+    RowDivider()
+    OpenRow(stringResource(R.string.remove_list), stringResource(R.string.remove_list_hint)) {
+      scope.launch {
+        store.remove(list.id)
+        onPage(page.back)
+      }
+    }
   }
 
   var query by remember { mutableStateOf("") }
@@ -392,18 +404,6 @@ private fun One(
     OpenRow(stringResource(R.string.suggest_change), stringResource(R.string.suggest_change_hint)) {
       context.openWeb(PlaceLists.sourceOf(list.id))
     }
-  }
-  if (mine.isAdded) {
-    QuietButton(
-        stringResource(R.string.remove_list),
-        {
-          scope.launch {
-            store.remove(list.id)
-            onPage(Explore.Start)
-          }
-        },
-        Modifier.fillMaxWidth(),
-    )
   }
 }
 

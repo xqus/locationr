@@ -36,8 +36,6 @@ To correct a list, open its file, press the pencil, and propose the change.
 | `source` | Where the places come from. |
 | `license` | What others may do with the list. Use `CC0-1.0` if you made it yourself. |
 
-`# start: on` is only for lists that come with the app.
-
 ## The places
 
 One line for each. Positions are degrees with a point; in most maps you can press and hold a place to see them. Put a name with a comma in it in quotes: `"Å, Lofoten"`.

@@ -23,7 +23,6 @@ object TestLists {
           .sorted()
           .map { PlaceList.parse(it.relativeTo(folder).path.removeSuffix(".csv"), it.readText())!! }
           .toList()
-  val shipped = all.filter { "# start: on" in File(folder, "${it.id}.csv").readText() }
 }
 
 class PlaceListTest {
@@ -71,7 +70,7 @@ class PlaceListTest {
 
   @Test
   fun aPlaceOnTwoListsIsThereOnce() {
-    val pois = Pois(TestLists.shipped)
+    val pois = Pois(TestLists.all)
     val seven = pois.lists.indexOfFirst { it.id == "no/de-syv-fjell" }
     assertEquals(7, pois.members[seven].size)
     val ulriken = pois.places.indices.filter { pois.places[it].name == "Ulriken" && pois.places[it].latitude < 60.4 }
@@ -80,8 +79,16 @@ class PlaceListTest {
   }
 
   @Test
+  fun theLandmarksInBergenAreTheSameOnBothLists() {
+    val pois = Pois(TestLists.all.filter { it.kind == Kind.Landmark })
+    val both = pois.members[0].intersect(pois.members[1].toSet()).map { pois.places[it].name }
+    assertTrue(both.containsAll(listOf("Bryggen i Bergen", "Fløibanen", "Troldhaugen", "Ole Bulls villa på Lysøen")))
+    assertEquals(12, both.size)
+  }
+
+  @Test
   fun theNearestThatAreOnComeFirst() {
-    val pois = Pois(TestLists.shipped)
+    val pois = Pois(TestLists.all)
     val isOn = pois.on(pois.lists.filter { it.kind == Kind.Peak })
     // At the foot of Ulriken in Bergen.
     val near = pois.nearest(60.3745, 5.3750, 10, 50_000.0, isOn)

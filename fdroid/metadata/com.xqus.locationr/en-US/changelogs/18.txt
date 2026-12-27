@@ -1,0 +1,5 @@
+• Your map starts without place lists: add the ones you want under Explore
+• Every list can be removed again
+• New list: Landmarks in Bergen
+• The peak and landmark lists that came with 0.14.0 go away with this update. Add them again under "Find more lists". Lists you added yourself stay, and visits are not lost
+• A backup now holds your place lists too. Backups from 0.14.0 can still be restored
