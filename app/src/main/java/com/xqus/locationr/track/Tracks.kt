@@ -21,7 +21,7 @@ data class Leg(val travel: Travel, val points: List<TrackPoint>) {
     get() = points.zipWithNext { a, b -> distanceMeters(a, b) }.sum()
 }
 
-data class Summary(val legs: List<Leg>, val points: List<TrackPoint>, val bubbles: List<Bubble> = emptyList()) {
+data class Summary(val legs: List<Leg>, val points: List<TrackPoint>, val drifts: List<Drift> = emptyList()) {
   val footMeters = legs.filter { it.travel == Travel.Foot }.sumOf { it.meters }
   val vehicleMeters = legs.filter { it.travel == Travel.Vehicle }.sumOf { it.meters }
 
@@ -56,7 +56,7 @@ object Tracks {
   fun summarize(points: List<TrackPoint>, from: Long, now: Long?): Summary {
     val stays = Stays.find(points, now)
     return summarizeSettled(Stays.settle(points, stays).filter { it.timeMillis >= from })
-        .copy(bubbles = Bubbles.of(stays.map { it.stay }, from))
+        .copy(drifts = Drifts.of(points, stays, from))
   }
 
   /** For positions that have been through [Stays.settle]. */

@@ -89,7 +89,7 @@ class InsightsTest {
     val points =
         listOf(point(at(21, 9), 60.39, 5.32), point(at(21, 12), 60.39, 5.32, new = true))
     assertTrue(Insights.of(points, geo, null, zone).stays.isEmpty())
-    assertTrue(Hotspots.of(points, geo, null).squares.isEmpty())
+    assertEquals(0L, Hotspots.of(points, geo, null).squares.single().millis)
   }
 
   @Test
@@ -99,6 +99,37 @@ class InsightsTest {
     val today = Hotspots.of(points, geo, at(22, 9), from = at(22, 0))
     assertEquals(9 * HOUR, today.squares.single().millis)
     assertEquals(9 * HOUR, today.areas.single().second)
+  }
+
+  @Test
+  fun hotspotsShowTheWholeWay() {
+    // An hour of rest, and then a drive with a position for each kilometer.
+    val drive = List(9) { point(at(21, 13, it), 60.39 + it * 0.009, 5.32) }
+    val points = listOf(point(at(21, 12), 60.39, 5.32)) + drive
+    val hotspots = Hotspots.of(points, geo, null)
+    assertTrue("${hotspots.squares.size}", hotspots.squares.size in 24..26)
+    assertEquals(68 * 60_000.0, hotspots.squares.sumOf { it.millis }.toDouble(), 1_000.0)
+    assertEquals(1, hotspots.squares.count { it.level > 1 })
+    // Only what lies in the period.
+    val later = Hotspots.of(points, geo, null, from = at(21, 13, 4))
+    assertTrue("${later.squares.size}", later.squares.size in 12..14)
+  }
+
+  @Test
+  fun hotspotsPutTheWaitBeforeAStepWhereItWas() {
+    val points = listOf(point(at(21, 12), 60.39, 5.32), point(at(21, 13), 60.399, 5.32))
+    val squares = Hotspots.of(points, geo, null).squares
+    assertEquals(4, squares.size)
+    assertTrue(squares.single { it.cell == Grid.cell(60.39, 5.32) }.millis > 40 * 60_000)
+  }
+
+  @Test
+  fun summitsCountTheDays() {
+    val up = { day: Int -> listOf(point(at(day, 12), 60.3776, 5.3868), point(at(day, 13), 60.3700, 5.3500)) }
+    val result = Insights.of(up(20) + up(21), geo, null, zone)
+    val ulriken = result.summits.entries.single { geo.peaks[it.key].name == "Ulriken" }.value
+    assertEquals(2, ulriken.days)
+    assertEquals(at(20, 12), ulriken.first)
   }
 
   @Test

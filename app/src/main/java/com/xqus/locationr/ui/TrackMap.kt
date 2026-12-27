@@ -1,6 +1,8 @@
 package com.xqus.locationr.ui
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.RectF
 import android.view.Gravity
 import androidx.compose.runtime.Composable
@@ -20,14 +22,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.gson.JsonArray
 import com.xqus.locationr.LocationrApp
+import com.xqus.locationr.R
 import com.xqus.locationr.geo.Grid
-import com.xqus.locationr.track.Bubble
-import com.xqus.locationr.track.Bubbles
+import com.xqus.locationr.track.Drift
+import com.xqus.locationr.track.Drifts
 import com.xqus.locationr.track.Hotspot
 import com.xqus.locationr.track.Hotspots
 import com.xqus.locationr.track.Leg
@@ -57,17 +61,25 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.expressions.Expression.concat
 import org.maplibre.android.style.expressions.Expression.eq
+import org.maplibre.android.style.expressions.Expression.exponential
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.expressions.Expression.has
+import org.maplibre.android.style.expressions.Expression.heatmapDensity
 import org.maplibre.android.style.expressions.Expression.interpolate
 import org.maplibre.android.style.expressions.Expression.linear
 import org.maplibre.android.style.expressions.Expression.literal
+import org.maplibre.android.style.expressions.Expression.max
 import org.maplibre.android.style.expressions.Expression.product
+import org.maplibre.android.style.expressions.Expression.rgba
+import org.maplibre.android.style.expressions.Expression.step
 import org.maplibre.android.style.expressions.Expression.stop
 import org.maplibre.android.style.expressions.Expression.zoom
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.HeatmapLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
@@ -78,12 +90,18 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.fillAntialias
 import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
+import org.maplibre.android.style.layers.PropertyFactory.heatmapColor
+import org.maplibre.android.style.layers.PropertyFactory.heatmapIntensity
+import org.maplibre.android.style.layers.PropertyFactory.heatmapOpacity
+import org.maplibre.android.style.layers.PropertyFactory.heatmapRadius
+import org.maplibre.android.style.layers.PropertyFactory.heatmapWeight
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconOffset
 import org.maplibre.android.style.layers.PropertyFactory.iconOpacity
+import org.maplibre.android.style.layers.PropertyFactory.iconSize
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
@@ -99,6 +117,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textOffset
 import org.maplibre.android.style.layers.PropertyFactory.textOptional
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -109,7 +128,11 @@ import org.maplibre.geojson.Polygon
 private const val STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 private const val TRACK_SOURCE = "tracks"
 private const val SQUARE_SOURCE = "squares"
-private const val BUBBLE_SOURCE = "bubbles"
+private const val DRIFT_SOURCE = "drifts"
+private const val PEAK_SOURCE = "peaks"
+
+/** The peaks that are grouped when they are close together. */
+private const val PEAK_GROUP_SOURCE = "peak-groups"
 private const val MARKER_SOURCE = "markers"
 private const val FRIEND_SOURCE = "friends"
 private const val ZONE_SOURCE = "zones"
@@ -118,16 +141,24 @@ private const val ZONE_NAME_SOURCE = "zone-names"
 /** Half of what is seen around the middle, so that the circle fits on a small phone. */
 private const val FOCUS_DP = 100.0
 
-/** From this zoom on the bubbles have their full size and tell the time. */
-private const val BUBBLE_ZOOM = 12.0
-private const val FAR_ZOOM = 4.0
-private const val FAR_SCALE = 0.2
+/** From this zoom on the peaks have their names and none are grouped. */
+private const val PEAK_ZOOM = 10
+private const val PEAK_DP = 22
+private const val FAR_PEAK_DP = 16
+private const val PEAK_GROUP_DP = 40
+
+/** Between these the spots of a stay may grow with the map. */
+private const val FAR_ZOOM = 8
+private const val NEAREST_ZOOM = 22
+
+/** The map multiplies all heat with this. */
+private const val HEAT_FACTOR = 0.3989
 
 /** Around the tap, beyond the edge of the picture that is hit. */
 private const val TAP_DP = 6
 
-/** The times of more places would not fit on the map. */
-private const val MAX_TIMES = 100
+/** A peak is drawn smaller than a friend. */
+private const val PEAK_TAP_DP = 10
 
 private const val SQUARE_METERS = 324.0
 private const val LEAST_SQUARE_DP = 20.0
@@ -138,7 +169,8 @@ data class MapContent(
     val squares: List<Hotspot> = emptyList(),
     val legs: List<Leg> = emptyList(),
     /** The stays. The [legs] end at their edges. */
-    val bubbles: List<Bubble> = emptyList(),
+    val drifts: List<Drift> = emptyList(),
+    val peaks: List<PeakPin> = emptyList(),
     val markers: List<Marker> = emptyList(),
     val friends: List<FriendPin> = emptyList(),
     /** Latitudes and longitudes the first view should hold. */
@@ -182,6 +214,7 @@ data class MapInsets(val top: Dp, val bottom: Dp, val side: Dp)
  * @param focus moves the map whenever it changes, instead of fitting it to the content
  * @param isClipped the map has round corners or scrolls with the page around it
  * @param onFriend gets the id of a friend who is tapped
+ * @param onPeak gets the index of a peak that is tapped
  * @param onView gets the middle of the map whenever it moves, once [focus] is in place
  */
 @SuppressLint("MissingPermission")
@@ -199,6 +232,7 @@ fun TrackMap(
     isClipped: Boolean = !isInteractive,
     onView: ((MapCenter) -> Unit)? = null,
     onFriend: ((String) -> Unit)? = null,
+    onPeak: ((Int) -> Unit)? = null,
     onFailed: (Boolean) -> Unit = {},
 ) {
   val context = LocalContext.current
@@ -206,6 +240,7 @@ fun TrackMap(
   val currentOnFailed by rememberUpdatedState(onFailed)
   val currentOnView by rememberUpdatedState(onView)
   val currentOnFriend by rememberUpdatedState(onFriend)
+  val currentOnPeak by rememberUpdatedState(onPeak)
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
   var style by remember { mutableStateOf<Style?>(null) }
   var fitted by remember { mutableStateOf<Any?>(null) }
@@ -266,23 +301,30 @@ fun TrackMap(
 
   AndroidView({ view }, modifier)
 
-  val times = remember { BubbleTimes(context) }
+  val pills = remember { Pills(context) }
   val pins = remember { FriendPins(context) }
   LaunchedEffect(style, content) {
     val loadedStyle = style ?: return@LaunchedEffect
     loadedStyle.getSourceAs<GeoJsonSource>(ZONE_SOURCE)?.setGeoJson(circles(content.zones))
     loadedStyle.getSourceAs<GeoJsonSource>(ZONE_NAME_SOURCE)?.setGeoJson(names(content.zones))
-    for (bubble in content.bubbles.take(MAX_TIMES)) {
-      val time = bubbleTime(bubble)
-      if (loadedStyle.getImage(time) == null) loadedStyle.addImage(time, times.draw(bubble))
+    loadedStyle.getSourceAs<GeoJsonSource>(DRIFT_SOURCE)?.setGeoJson(drifts(content.drifts))
+    // The one that was picked must be seen, so it is not grouped.
+    val (single, grouped) = content.peaks.partition { it.isReached || it.isPicked }
+    for (isReached in listOf(true, false)) {
+      val picture = peakPicture(isReached)
+      if (loadedStyle.getImage(picture) == null) loadedStyle.addImage(picture, drawPeak(context, isReached))
     }
-    loadedStyle.getSourceAs<GeoJsonSource>(BUBBLE_SOURCE)?.setGeoJson(bubbles(content.bubbles))
+    for (count in 2..grouped.size) {
+      if (loadedStyle.getImage("$PEAKS$count") == null) loadedStyle.addImage("$PEAKS$count", pills.peaks(count))
+    }
+    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_SOURCE)?.setGeoJson(peaks(single))
+    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_GROUP_SOURCE)?.setGeoJson(peaks(grouped))
     loadedStyle.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(markers(content.markers))
     for (friend in content.friends) {
       val picture = FriendPins.picture(friend.name)
       if (loadedStyle.getImage(picture) == null) loadedStyle.addImage(picture, pins.draw(friend.name))
       if (friend.age != null && loadedStyle.getImage(friend.age) == null) {
-        loadedStyle.addImage(friend.age, times.draw(friend.age))
+        loadedStyle.addImage(friend.age, pills.draw(friend.age))
       }
     }
     loadedStyle.getSourceAs<GeoJsonSource>(FRIEND_SOURCE)?.setGeoJson(friends(content.friends))
@@ -295,12 +337,11 @@ fun TrackMap(
     loadedStyle.getSourceAs<GeoJsonSource>(SQUARE_SOURCE)?.setGeoJson(merged)
   }
 
-  LaunchedEffect(style, content.legs, content.bubbles, zoomStep.takeIf { content.bubbles.isNotEmpty() }) {
+  LaunchedEffect(style, content.legs, content.drifts, zoomStep.takeIf { content.drifts.isNotEmpty() }) {
     val loadedStyle = style ?: return@LaunchedEffect
     val lines =
         withContext(Dispatchers.Default) {
-          val metersPerDp = metersPerDp(latitude = 0.0, zoomStep) * bubbleScale(zoomStep)
-          Tracks.toGeoJson(Bubbles.cut(content.legs, content.bubbles, metersPerDp))
+          Tracks.toGeoJson(Drifts.cut(content.legs, content.drifts, metersPerDp(latitude = 0.0, zoomStep)))
         }
     loadedStyle.getSourceAs<GeoJsonSource>(TRACK_SOURCE)?.setGeoJson(lines)
   }
@@ -346,17 +387,40 @@ fun TrackMap(
     var last: String? = null
     val listener =
         MapLibreMap.OnMapClickListener { point ->
-          val tell = currentOnFriend ?: return@OnMapClickListener false
           val at = loadedMap!!.projection.toScreenLocation(point)
-          val reach = with(density) { TAP_DP.dp.toPx() }
-          val area = RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach)
-          val there = loadedMap.queryRenderedFeatures(area, "friends").mapNotNull { it.getStringProperty("id") }.distinct()
-          if (there.isEmpty()) return@OnMapClickListener false
-          // Friends who are together cover each other, so the next tap takes the next one.
-          val next = there[(there.indexOf(last) + 1) % there.size]
-          last = next
-          tell(next)
-          true
+          fun hits(reachDp: Int, vararg layers: String): List<Feature> {
+            val reach = with(density) { reachDp.dp.toPx() }
+            return loadedMap.queryRenderedFeatures(RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach), *layers)
+          }
+          // Those who are together cover each other, so the next tap takes the next one.
+          fun next(hits: List<Feature>): String? {
+            val there = hits.mapNotNull { it.getStringProperty("id") }.distinct()
+            return there.getOrNull((there.indexOf(last) + 1) % there.size.coerceAtLeast(1))?.also { last = it }
+          }
+          currentOnFriend?.let { tell ->
+            next(hits(TAP_DP, "friends"))?.let {
+              tell(it)
+              return@OnMapClickListener true
+            }
+          }
+          currentOnPeak?.let { tell ->
+            next(hits(PEAK_TAP_DP, *PEAK_LAYERS))?.let {
+              tell(it.toInt())
+              return@OnMapClickListener true
+            }
+            val group = hits(PEAK_TAP_DP, "peak-counts").firstOrNull()
+            val middle = group?.geometry() as? Point
+            val source = loadedMap.style?.getSourceAs<GeoJsonSource>(PEAK_GROUP_SOURCE)
+            if (middle != null && source != null) {
+              // Just as close as it takes to tell them apart.
+              val zoom = source.getClusterExpansionZoom(group).coerceAtLeast(1).toDouble()
+              loadedMap.animateCamera(
+                  CameraUpdateFactory.newLatLngZoom(LatLng(middle.latitude(), middle.longitude()), zoom),
+              )
+              return@OnMapClickListener true
+            }
+          }
+          false
         }
     loadedMap?.addOnMapClickListener(listener)
     onDispose { loadedMap?.removeOnMapClickListener(listener) }
@@ -467,23 +531,48 @@ private fun circles(zones: List<Zone>) =
         },
     )
 
-private fun bubbleScale(zoom: Double) =
-    FAR_SCALE + (1 - FAR_SCALE) * ((zoom - FAR_ZOOM) / (BUBBLE_ZOOM - FAR_ZOOM)).coerceIn(0.0, 1.0)
-
-private fun bubbles(bubbles: List<Bubble>) =
+private fun drifts(drifts: List<Drift>) =
     FeatureCollection.fromFeatures(
-        bubbles.mapIndexed { i, bubble ->
-          Feature.fromGeometry(Point.fromLngLat(bubble.longitude, bubble.latitude)).apply {
-            addNumberProperty("radius", bubble.radiusDp)
-            if (i < MAX_TIMES) {
-              addStringProperty("time", bubbleTime(bubble))
-              addBooleanProperty("fits", BubbleTimes.fits(bubble))
-              // The pill beside a small bubble begins 6 dp from its edge.
-              addProperty("offset", JsonArray().apply { add(bubble.radiusDp + 6); add(0) })
+        drifts.flatMap { drift ->
+          val size = Drifts.SPOT_METERS / metersPerDp(drift.latitude, 0.0)
+          drift.spots.map {
+            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
+              addNumberProperty("weight", it.weight / HEAT_FACTOR)
+              addNumberProperty("size", size)
             }
           }
         },
     )
+
+private const val PEAKS = "peaks-"
+private val PEAK_LAYERS = arrayOf("peaks", "peak-names", "far-peaks", "far-peak-names")
+
+private fun peakPicture(isReached: Boolean) = if (isReached) "peak-reached" else "peak-unreached"
+
+private fun drawPeak(context: Context, isReached: Boolean): Bitmap {
+  val density = context.resources.displayMetrics.density
+  val size = (PEAK_DP * density).roundToInt()
+  val icon = if (isReached) R.drawable.ic_peak_reached else R.drawable.ic_peak_unreached
+  return context.getDrawable(icon)!!.toBitmap(size, size).also { it.density = (density * 160).toInt() }
+}
+
+private fun peaks(peaks: List<PeakPin>) =
+    FeatureCollection.fromFeatures(
+        peaks.map {
+          val size = if (it.isPicked) 1.5 else 1.0
+          Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
+            addStringProperty("id", it.index.toString())
+            addStringProperty("label", it.name)
+            addStringProperty("picture", peakPicture(it.isReached))
+            addStringProperty("color", (if (it.isReached) Kit.ink else Kit.inkMuted).css())
+            addNumberProperty("size", size)
+            // The name begins 4 dp from the icon. The map counts in the size of the letters.
+            addProperty("offset", JsonArray().apply { add((PEAK_DP / 2 * size + 4) / PEAK_NAME_SP); add(0) })
+          }
+        },
+    )
+
+private const val PEAK_NAME_SP = 11f
 
 /** On the top edge, because the time of a stay may be in the middle. */
 private fun names(zones: List<Zone>) =
@@ -539,6 +628,8 @@ private fun Style.addHistoryLayers() {
   // Below the names of the map, so that they can still be read.
   val names = layers.firstOrNull { it is SymbolLayer }
   if (names == null) addLayer(squares) else addLayerBelow(squares, names.id)
+  addSource(GeoJsonSource(DRIFT_SOURCE))
+  addLayerAbove(driftLayer(), squares.id)
   addSource(GeoJsonSource(TRACK_SOURCE))
   addLayer(
       LineLayer("track-vehicle", TRACK_SOURCE)
@@ -560,40 +651,6 @@ private fun Style.addHistoryLayers() {
               lineJoin(Property.LINE_JOIN_ROUND),
           ),
   )
-  addSource(GeoJsonSource(BUBBLE_SOURCE))
-  addLayer(
-      CircleLayer("bubbles", BUBBLE_SOURCE)
-          .withProperties(
-              circleColor(Kit.trail.toArgb()),
-              circleOpacity(0.2f),
-              circleRadius(
-                  interpolate(
-                      linear(),
-                      zoom(),
-                      stop(FAR_ZOOM, product(get("radius"), literal(FAR_SCALE))),
-                      stop(BUBBLE_ZOOM, get("radius")),
-                  ),
-              ),
-              circleStrokeColor(Kit.trail.toArgb()),
-              circleStrokeWidth(2f),
-          ),
-  )
-  addLayer(
-      SymbolLayer("bubble-times", BUBBLE_SOURCE)
-          .withFilter(eq(get("fits"), literal(true)))
-          .withProperties(iconImage(get("time")))
-          .apply { minZoom = BUBBLE_ZOOM.toFloat() },
-  )
-  addLayer(
-      SymbolLayer("bubble-times-beside", BUBBLE_SOURCE)
-          .withFilter(eq(get("fits"), literal(false)))
-          .withProperties(
-              iconImage(get("time")),
-              iconAnchor(Property.ICON_ANCHOR_LEFT),
-              iconOffset(get("offset")),
-          )
-          .apply { minZoom = BUBBLE_ZOOM.toFloat() },
-  )
   addSource(GeoJsonSource(ZONE_NAME_SOURCE))
   addLayer(
       SymbolLayer("zone-names", ZONE_NAME_SOURCE)
@@ -608,6 +665,7 @@ private fun Style.addHistoryLayers() {
               textOffset(arrayOf(0f, -0.2f)),
           ),
   )
+  addPeakLayers()
   addSource(GeoJsonSource(MARKER_SOURCE))
   addLayer(
       CircleLayer("markers", MARKER_SOURCE)
@@ -655,4 +713,85 @@ private fun Style.addHistoryLayers() {
               iconIgnorePlacement(true),
           ),
   )
+}
+
+private fun driftLayer(): HeatmapLayer {
+  // The size of a spot doubles with each zoom, from the zoom on where it is larger than the least.
+  val sizes =
+      (FAR_ZOOM..NEAREST_ZOOM).map {
+        stop(it, max(literal(Drifts.LEAST_SPOT_DP), product(get("size"), literal(2.0.pow(it)))))
+      }
+  val green = Kit.trail
+  fun heat(value: Double, alpha: Float) =
+      stop(value, rgba(green.red * 255, green.green * 255, green.blue * 255, alpha))
+  return HeatmapLayer("drifts", DRIFT_SOURCE)
+      .withProperties(
+          heatmapWeight(get("weight")),
+          heatmapIntensity(1f),
+          heatmapRadius(interpolate(exponential(2), zoom(), *sizes.toTypedArray())),
+          // The scale ends at 1, so stays that lie over each other do not become a dark blot.
+          heatmapColor(
+              interpolate(
+                  linear(),
+                  heatmapDensity(),
+                  heat(0.0, 0f),
+                  heat(Drifts.LEAST_HEAT, 0.12f),
+                  heat(0.12, 0.24f),
+                  heat(0.5, 0.45f),
+                  heat(1.0, 0.7f),
+              ),
+          ),
+          heatmapOpacity(1f),
+      )
+}
+
+private fun Style.addPeakLayers() {
+  addSource(
+      GeoJsonSource(
+          PEAK_GROUP_SOURCE,
+          GeoJsonOptions().withCluster(true).withClusterRadius(PEAK_GROUP_DP).withClusterMaxZoom(PEAK_ZOOM - 1),
+      ),
+  )
+  addSource(GeoJsonSource(PEAK_SOURCE))
+  addLayer(
+      SymbolLayer("peak-counts", PEAK_GROUP_SOURCE)
+          .withFilter(has("point_count"))
+          .withProperties(
+              iconImage(concat(literal(PEAKS), Expression.toString(get("point_count")))),
+              iconAllowOverlap(true),
+          ),
+  )
+  // The reached ones last, so that they lie on top and their names go first.
+  for ((prefix, source) in listOf("far-peak" to PEAK_GROUP_SOURCE, "peak" to PEAK_SOURCE)) {
+    addLayer(
+        SymbolLayer("${prefix}s", source)
+            .withFilter(has("picture"))
+            .withProperties(
+                iconImage(get("picture")),
+                iconSize(
+                    step(
+                        zoom(),
+                        product(get("size"), literal(FAR_PEAK_DP.toFloat() / PEAK_DP)),
+                        stop(PEAK_ZOOM, get("size")),
+                    ),
+                ),
+                iconAllowOverlap(true),
+            ),
+    )
+    addLayer(
+        SymbolLayer("$prefix-names", source)
+            .withFilter(has("picture"))
+            .withProperties(
+                textField(get("label")),
+                textFont(arrayOf("Noto Sans Bold")),
+                textSize(PEAK_NAME_SP),
+                textColor(get("color")),
+                textHaloColor(Kit.surfaceRaised.toArgb()),
+                textHaloWidth(1.5f),
+                textAnchor(Property.TEXT_ANCHOR_LEFT),
+                textOffset(get("offset")),
+            )
+            .apply { minZoom = PEAK_ZOOM.toFloat() },
+    )
+  }
 }

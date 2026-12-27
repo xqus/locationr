@@ -83,7 +83,7 @@ fun PlacesScreen(
 
 /** Where the phone is: the last recorded position, and a fresh one as soon as there is one. */
 @Composable
-private fun rememberHere(history: History, access: LocationAccess): Pair<Double, Double>? {
+internal fun rememberHere(history: History, access: LocationAccess): Pair<Double, Double>? {
   val context = LocalContext.current
   val fresh by
       produceState<Pair<Double, Double>?>(null, access.isGranted) {
@@ -93,7 +93,7 @@ private fun rememberHere(history: History, access: LocationAccess): Pair<Double,
 }
 
 /** De syv fjell matter to someone who is near Bergen or has begun on them. */
-private fun showsSeven(geo: Geo, insights: Insights, here: Pair<Double, Double>?) =
+internal fun showsSeven(geo: Geo, insights: Insights, here: Pair<Double, Double>?) =
     geo.peaks.withIndex().any { (index, peak) ->
       peak.isOfSeven &&
           (index in insights.peaks ||
@@ -102,6 +102,15 @@ private fun showsSeven(geo: Geo, insights: Insights, here: Pair<Double, Double>?
 
 private const val NEAR_METERS = 50_000.0
 private const val NEAREST_COUNT = 10
+
+private fun nearestPeaks(geo: Geo, here: Pair<Double, Double>) =
+    geo.nearestPeaks(here.first, here.second, NEAREST_COUNT, NEAR_METERS)
+
+/** All that the page of the mountains lists. */
+internal fun listedPeaks(geo: Geo, insights: Insights, here: Pair<Double, Double>?): Set<Int> =
+    insights.peaks.keys +
+        here?.let { nearestPeaks(geo, it) }.orEmpty().map { it.first } +
+        (if (showsSeven(geo, insights, here)) geo.peaks.indices.filter { geo.peaks[it].isOfSeven } else emptyList())
 
 /** The scratch map: every country with a visit is colored in. */
 @Composable
@@ -269,13 +278,13 @@ private fun Mountains(geo: Geo, insights: Insights, here: Pair<Double, Double>?,
           Text(peak.name, Modifier.weight(1f), style = Kit.title)
           Badge(stringResource(R.string.reached), Tone.Summit, R.drawable.ic_check)
         }
-        Text(height(peak.height, peak.isExact) + "   " + Format.date(latest.value), style = Kit.data)
+        Text(peakHeight(peak.height, peak.isExact) + "   " + Format.date(latest.value), style = Kit.data)
       }
     }
   }
 
   Text(stringResource(R.string.nearest_peaks), style = Kit.title)
-  val nearest = remember(geo, here) { here?.let { geo.nearestPeaks(it.first, it.second, NEAREST_COUNT, NEAR_METERS) } }
+  val nearest = remember(geo, here) { here?.let { nearestPeaks(geo, it) } }
   when {
     nearest == null -> EmptyNote(stringResource(R.string.nearest_unknown))
     nearest.isEmpty() -> EmptyNote(stringResource(R.string.nearest_none))
@@ -314,7 +323,7 @@ private fun PeakList(
         R.drawable.ic_peak,
         Tone.Summit,
         if (away == null) status else stringResource(R.string.peak_away, away(i), status),
-        height(peak.height, peak.isExact),
+        peakHeight(peak.height, peak.isExact),
         isReached = time != null,
         onClick = { onPeak(peak) },
     )
@@ -322,7 +331,7 @@ private fun PeakList(
 }
 
 @Composable
-private fun height(meters: Int, isExact: Boolean) =
+internal fun peakHeight(meters: Int, isExact: Boolean) =
     stringResource(if (isExact) R.string.meters else R.string.about_meters, meters)
 
 /** The drawing on top of the latest summit. The same for every mountain. */

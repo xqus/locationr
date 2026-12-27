@@ -41,9 +41,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,13 +81,19 @@ private enum class Period(val label: Int) {
   }
 }
 
-/** @param peak to be shown first, with a marker */
+/**
+ * @param peak to be shown first, larger than the others
+ * @param onMountains opens the list of mountains
+ * @param onDay opens a day of the timeline
+ */
 @Composable
 fun MapScreen(
     history: History,
     access: LocationAccess,
     friends: Friends,
     peak: Peak?,
+    onMountains: () -> Unit,
+    onDay: (LocalDate) -> Unit,
     onLock: () -> Unit,
     onDeleteEverything: () -> Unit,
 ) {
@@ -100,6 +106,8 @@ fun MapScreen(
   var friendsStart by remember { mutableStateOf<FriendStart?>(null) }
   /** The id of the friend who was tapped on the map. */
   var tapped by remember { mutableStateOf<String?>(null) }
+  /** The index of the peak that was tapped on the map. */
+  var tappedPeak by remember { mutableStateOf<Int?>(null) }
   /** The friend to center on, and how many times one was picked. */
   var focus by remember { mutableStateOf<Pair<LivePosition, Int>?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
@@ -133,13 +141,18 @@ fun MapScreen(
         if (showsHotspots) hotspots?.squares.orEmpty().let { MapContent(squares = it, fit = aroundTheTop(it)) }
         else routes(summary ?: Summary.Empty, history)
       }
+  val here = rememberHere(history, access)
+  val peakPins =
+      remember(history.geo, insights, here, peak) {
+        val geo = history.geo
+        if (geo == null || insights == null) emptyList() else peakPins(geo, insights, here, peak)
+      }
   val content =
-      remember(ofHistory, friendPins, focus, history.zones, peak) {
+      remember(ofHistory, friendPins, peakPins, focus, history.zones, peak) {
         val picked = focus?.first
-        val peakMarker = peak?.let { Marker(it.latitude, it.longitude, Marker.Kind.Peak, it.name) }
         ofHistory.copy(
             zones = history.zones.orEmpty(),
-            markers = ofHistory.markers - setOfNotNull(peakMarker) + listOfNotNull(peakMarker),
+            peaks = peakPins,
             friends = friendPins,
             fit =
                 when {
@@ -159,6 +172,7 @@ fun MapScreen(
         showPosition = access.isGranted,
         followRequest = follow,
         onFriend = { tapped = it },
+        onPeak = { tappedPeak = it },
         onFailed = { mapFailed = it },
     )
     Column(
@@ -229,6 +243,26 @@ fun MapScreen(
         onClose = { tapped = null },
     )
   }
+  val geo = history.geo
+  tappedPeak?.let { index ->
+    if (geo != null && insights != null) {
+      PeakCard(
+          geo,
+          insights,
+          index,
+          access,
+          onHike = {
+            tappedPeak = null
+            onDay(it)
+          },
+          onMountains = {
+            tappedPeak = null
+            onMountains()
+          },
+          onClose = { tappedPeak = null },
+      )
+    }
+  }
   if (showFriends) {
     FriendsSheet(
         friends,
@@ -271,14 +305,6 @@ private fun around(peak: Peak): List<Pair<Double, Double>> {
 
 private fun routes(summary: Summary, history: History): MapContent {
   val from = summary.points.firstOrNull()?.timeMillis
-  val geo = history.geo
-  val peaks =
-      if (from == null || geo == null) emptyList()
-      else
-          history.insights?.peaks.orEmpty().filterValues { it >= from }.keys.map {
-            val peak = geo.peaks[it]
-            Marker(peak.latitude, peak.longitude, Marker.Kind.Peak, peak.name)
-          }
   val posts =
       history.posts
           .filter { from != null && it.timeMillis >= from && it.hasPosition }
@@ -286,12 +312,12 @@ private fun routes(summary: Summary, history: History): MapContent {
   // A position without a line can be a false first fix, so it counts only if there is no line.
   val shown =
       (summary.legs.flatMap { it.points }.map { it.latitude to it.longitude } +
-              summary.bubbles.map { it.latitude to it.longitude })
+              summary.drifts.map { it.latitude to it.longitude })
           .ifEmpty { summary.points.map { it.latitude to it.longitude } }
   return MapContent(
       legs = summary.legs,
-      markers = peaks + posts,
-      bubbles = summary.bubbles,
+      markers = posts,
+      drifts = summary.drifts,
       fit = shown,
   )
 }

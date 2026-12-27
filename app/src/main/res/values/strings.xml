@@ -149,6 +149,16 @@
     <string name="reached">Reached</string>
     <string name="reached_on">Reached %s</string>
     <string name="not_yet">Not yet</string>
+    <string name="not_reached">Not reached yet</string>
+    <string name="height">Height</string>
+    <string name="times">Times</string>
+    <string name="x_of_seven_reached">%d of 7 summits reached</string>
+    <plurals name="summits_reached">
+        <item quantity="one">%d summit reached</item>
+        <item quantity="other">%d summits reached</item>
+    </plurals>
+    <string name="see_the_hike">See the hike</string>
+    <string name="open_in_mountains">Open in Mountains</string>
     <string name="meters">%d m</string>
     <string name="about_meters">about %d m</string>
     <string name="no_peaks">Your first summit shows up here when you come within 150 m of its top.</string>

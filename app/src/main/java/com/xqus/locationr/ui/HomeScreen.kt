@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.Peak
 import com.xqus.locationr.vault.Vault
+import java.time.LocalDate
 
 private enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val label: Int) {
   Map(R.drawable.ic_map, R.string.tab_map),
@@ -56,6 +57,8 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
   var section by remember { mutableStateOf(Section.Countries) }
   /** Picked in the list of mountains, until the user goes elsewhere. */
   var peak by remember { mutableStateOf<Peak?>(null) }
+  /** Picked on the map, until the user goes elsewhere. */
+  var day by remember { mutableStateOf<LocalDate?>(null) }
   BackHandler(tab != Tab.Map || peak != null) {
     // From a peak back to the list it was picked in.
     tab = if (peak != null) Tab.Places else Tab.Map
@@ -64,13 +67,34 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
 
   Box(Modifier.fillMaxSize().background(Kit.surface)) {
     when (tab) {
-      Tab.Map -> MapScreen(history, access, friends, peak, onLock, onDeleteEverything)
-      Tab.Timeline -> TimelineScreen(history)
+      Tab.Map ->
+          MapScreen(
+              history,
+              access,
+              friends,
+              peak,
+              onMountains = {
+                peak = null
+                section = Section.Mountains
+                tab = Tab.Places
+              },
+              onDay = {
+                peak = null
+                day = it
+                tab = Tab.Timeline
+              },
+              onLock,
+              onDeleteEverything,
+          )
+      Tab.Timeline -> TimelineScreen(history, day)
       Tab.Places -> PlacesScreen(history, access, section, onSection = { section = it }) {
             peak = it
             tab = Tab.Map
           }
-      Tab.Scan -> ScanScreen(history, vault, access) { tab = Tab.Timeline }
+      Tab.Scan -> ScanScreen(history, vault, access) {
+            day = null
+            tab = Tab.Timeline
+          }
       Tab.Share ->
           ShareScreen(history) {
             section = Section.Zones
@@ -79,6 +103,7 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
     }
     BottomNav(tab, Modifier.align(Alignment.BottomCenter)) {
       peak = null
+      day = null
       tab = it
     }
   }

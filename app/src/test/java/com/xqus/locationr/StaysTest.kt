@@ -1,11 +1,11 @@
 package com.xqus.locationr
 
-import com.xqus.locationr.track.Bubbles
 import com.xqus.locationr.track.HOUR
 import com.xqus.locationr.track.Insights
 import com.xqus.locationr.track.Spot
 import com.xqus.locationr.track.Stay
 import com.xqus.locationr.track.Stays
+import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.distanceMeters
 import com.xqus.locationr.vault.TrackPoint
 import com.xqus.locationr.vault.Zone
@@ -45,12 +45,12 @@ class StaysTest {
   fun `a short stop next door does not decide where a stay is`() {
     // Twelve minutes 100 m away, then home, with a position between them that is too far off to belong.
     val points = listOf(point(0.0, -100.0), point(12.0, 60.0), point(14.0, 0.0), point(300.0, 2.0))
-    val found = stays(points)
-    val longest = found.maxBy { it.millis }
+    val longest = stays(points).maxBy { it.millis }
     assertTrue("${away(longest)} m", away(longest) < 5)
-    val bubble = Bubbles.of(found, 0).first()
-    assertTrue(distanceMeters(0.0, 0.0, bubble.latitude, bubble.longitude) < 5)
-    assertEquals(18 * HOUR, Bubbles.of(found, 0).sumOf { it.millis })
+    val summary = Tracks.summarize(points, 0, 18 * HOUR)
+    val drift = summary.drifts.first()
+    assertTrue(distanceMeters(0.0, 0.0, drift.latitude, drift.longitude) < 5)
+    assertEquals(18 * HOUR, summary.drifts.sumOf { it.millis })
   }
 
   @Test

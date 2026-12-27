@@ -78,11 +78,12 @@ private class Chapter(
 
 private class Names(val home: String, val work: String, val unnamed: String)
 
+/** @param day to be shown first, instead of today */
 @Composable
-fun TimelineScreen(history: History) = Page {
+fun TimelineScreen(history: History, day: LocalDate? = null) = Page {
   val today = LocalDate.now()
   var span by remember { mutableStateOf(Span.Day) }
-  var date by remember { mutableStateOf(today) }
+  var date by remember { mutableStateOf(day ?: today) }
   val zone = ZoneId.systemDefault()
   val geo = history.geo
   val insights = history.insights

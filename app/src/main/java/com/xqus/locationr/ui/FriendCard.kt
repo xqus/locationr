@@ -1,36 +1,19 @@
 package com.xqus.locationr.ui
 
-import android.annotation.SuppressLint
-import android.content.Context
-import android.location.Location
-import android.location.LocationManager
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -45,7 +28,6 @@ import com.xqus.locationr.vault.Friend
 import kotlin.math.ceil
 
 /** What is known about a friend on the map, over the bottom of it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FriendCard(
     friends: Friends,
@@ -60,28 +42,17 @@ internal fun FriendCard(
     LaunchedEffect(Unit) { onClose() }
     return
   }
-  ModalBottomSheet(
-      onDismissRequest = onClose,
-      sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-      containerColor = Kit.surfaceRaised,
-      dragHandle = null,
-  ) {
-    Column(
-        Modifier.navigationBarsPadding().padding(16.dp, 20.dp, 16.dp, 16.dp),
-        Arrangement.spacedBy(12.dp),
-    ) {
-      val position = friends.positionOf(friend)
-      Title(friend, position?.let { seen(it, friends.now) }, onClose)
-      if (position == null) {
-        Text(stringResource(R.string.friend_not_seen, friend.name), style = Kit.body)
-      } else {
-        Facts(position, friends.now, access.isGranted)
-      }
-      RowDivider()
-      MySharing(friends, friend, onOpen)
-      PrimaryButton(stringResource(R.string.open_friend, friend.name), { onOpen(false) }, Modifier.fillMaxWidth())
+  MapSheet(onClose) {
+    val position = friends.positionOf(friend)
+    Title(friend, position?.let { seen(it, friends.now) }, onClose)
+    if (position == null) {
+      Text(stringResource(R.string.friend_not_seen, friend.name), style = Kit.body)
+    } else {
+      Facts(position, friends.now, access.isGranted)
     }
+    RowDivider()
+    MySharing(friends, friend, onOpen)
+    PrimaryButton(stringResource(R.string.open_friend, friend.name), { onOpen(false) }, Modifier.fillMaxWidth())
   }
 }
 
@@ -96,9 +67,7 @@ private fun Title(friend: Friend, seen: String?, onClose: () -> Unit) =
         }
         if (seen != null) Text(seen, style = Kit.caption.copy(fontSize = 13.sp, lineHeight = 18.sp))
       }
-      IconButton(onClose, Modifier.size(48.dp)) {
-        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close), tint = Kit.ink)
-      }
+      CloseButton(onClose)
     }
 
 @Composable
@@ -128,20 +97,6 @@ private fun Facts(position: LivePosition, now: Long, hasAccess: Boolean) {
 }
 
 @Composable
-private fun Fact(label: String, value: String, modifier: Modifier) =
-    Column(
-        modifier
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Kit.surfaceSunken)
-            .padding(12.dp)
-            .semantics(mergeDescendants = true) {},
-    ) {
-      Text(label, style = Kit.caption)
-      Text(value, style = Kit.data.copy(fontSize = 16.sp, lineHeight = 24.sp))
-    }
-
-@Composable
 private fun MySharing(friends: Friends, friend: Friend, onOpen: (isChanging: Boolean) -> Unit) {
   val now = rememberNow()
   val shares by friends.live.shares.collectAsStateWithLifecycle()
@@ -161,14 +116,4 @@ private fun MySharing(friends: Friends, friend: Friend, onOpen: (isChanging: Boo
     }
     QuietButton(stringResource(if (isLive) R.string.change else R.string.share), { onOpen(isLive) })
   }
-}
-
-/** The newest position that Android has. While the map is open it asks for new ones by itself. */
-@SuppressLint("MissingPermission")
-private fun Context.lastPosition(now: Long): Location? {
-  val manager = getSystemService(LocationManager::class.java)
-  return manager.allProviders
-      .mapNotNull { manager.getLastKnownLocation(it) }
-      .maxByOrNull { it.time }
-      ?.takeIf { now - it.time < OLD_MILLIS }
 }

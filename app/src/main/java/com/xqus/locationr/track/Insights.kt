@@ -47,9 +47,12 @@ class Insights(
     val regions: Set<Int>,
     val kommuner: Set<Int>,
     val cities: Map<Int, CityVisit>,
-    /** Peak index to the time it was first reached. */
-    val peaks: Map<Int, Long>,
+    /** By index of the peak. */
+    val summits: Map<Int, Visit>,
 ) {
+  /** Peak index to the time it was first reached. */
+  val peaks: Map<Int, Long> = summits.mapValues { it.value.first }
+
   /** The countries of the 195 that were visited. */
   fun countedCountries(geo: Geo): Set<Int> =
       countries.keys.map { geo.countries[it].counted }.filter { it >= 0 }.toSet()
@@ -122,7 +125,7 @@ class Insights(
           kommuner = seen.kommuner,
           cities =
               seen.cities.mapValues { (city, days) -> CityVisit(days.toVisit(), seen.cityCells.getValue(city)) },
-          peaks = seen.peaks,
+          summits = seen.peaks.mapValues { it.value.toVisit() },
       )
     }
 
@@ -167,7 +170,7 @@ class Insights(
     val kommuner = HashSet<Int>()
     val cities = HashMap<Int, Days>()
     val cityCells = HashMap<Int, HashSet<Long>>()
-    val peaks = HashMap<Int, Long>()
+    val peaks = HashMap<Int, Days>()
 
     private fun answer(cell: Long) =
         answers.getOrPut(cell) {
@@ -177,11 +180,18 @@ class Insights(
           Answer(geo.where(y, x), geo.cityAt(y, x), geo.peaksNear(y, x, PEAK_METERS + 230))
         }
 
+    private fun HashMap<Int, Days>.note(key: Int, time: Long) =
+        getOrPut(key) { Days(time) }.let {
+          val seconds = Math.floorDiv(time, 1000L)
+          it.days += Math.floorDiv(seconds + rules.getOffset(Instant.ofEpochSecond(seconds)).totalSeconds, 86_400L)
+          it.last = time
+        }
+
     fun reach(latitude: Double, longitude: Double, time: Long) {
       for (index in answer(Grid.cell(latitude, longitude)).peaks) {
         val peak = geo.peaks[index]
         if (distanceMeters(latitude, longitude, peak.latitude, peak.longitude) <= PEAK_METERS) {
-          peaks.putIfAbsent(index, time)
+          peaks.note(index, time)
         }
       }
     }
@@ -189,20 +199,13 @@ class Insights(
     fun add(latitude: Double, longitude: Double, time: Long, canReachSummit: Boolean) {
       val cell = Grid.cell(latitude, longitude)
       val answer = answer(cell)
-      val seconds = Math.floorDiv(time, 1000L)
-      val day = Math.floorDiv(seconds + rules.getOffset(Instant.ofEpochSecond(seconds)).totalSeconds, 86_400L)
-      fun HashMap<Int, Days>.note(key: Int) =
-          getOrPut(key) { Days(time) }.let {
-            it.days += day
-            it.last = time
-          }
       answer.where?.let {
-        countries.note(it.country)
+        countries.note(it.country, time)
         regions += it.region
         it.kommune?.let(kommuner::add)
       }
       answer.city?.let {
-        cities.note(it)
+        cities.note(it, time)
         cityCells.getOrPut(it) { HashSet() } += cell
       }
       if (canReachSummit) reach(latitude, longitude, time)
