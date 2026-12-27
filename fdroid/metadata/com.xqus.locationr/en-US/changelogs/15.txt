@@ -1,0 +1,4 @@
+• Peaks are on the map: gold if you have reached them. Tap one for its height, your visits and the hike
+• Hotspots show boxes along your whole route, not only where you stopped
+• A place where you stayed is a soft shape as large as the GPS drift, darkest where you spent the most time
+• Friends no longer get the same colors as your routes
