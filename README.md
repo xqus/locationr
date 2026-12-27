@@ -15,11 +15,17 @@ of the source. Every update must be signed with the same key, and `versionCode` 
 ## Releases and the F-Droid repository
 
 Locationr has its own F-Droid repository, https://xqus.github.io/locationr/fdroid/repo. To release a
-version, publish a GitHub release with the signed APK attached, and add what is new in
-`fdroid/metadata/com.xqus.locationr/en-US/changelogs/<versionCode>.txt`. `.github/workflows/pages.yml`
-then builds the repository from all releases and publishes it with the website in `site/`. APKs that
-are not signed with Locationr's key are refused. The repository has a signing key of its own, in the
-secret `FDROID_REPO_KEY`.
+version:
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, write what is new in
+   `fdroid/metadata/com.xqus.locationr/en-US/changelogs/<versionCode>.txt` (500 characters at most),
+   and push to `main`.
+2. Publish a GitHub release with the tag `v<versionName>` and no file.
+
+`.github/workflows/app.yml` then tests, builds and signs the APK and adds it to the release, and
+`pages.yml` builds the F-Droid repository from all releases and publishes it with the website in
+`site/`. APKs that are not signed with Locationr's key are refused. The app's key is in the secret
+`LOCATIONR_SIGNING_KEY`, and the repository's own key in `FDROID_REPO_KEY`.
 
 ## Modules
 

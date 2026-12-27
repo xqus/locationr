@@ -4,8 +4,9 @@
 name: Website and F-Droid repository
 
 on:
+  # app.yml starts this when a release is published, after adding the APK.
   release:
-    types: [published, edited, unpublished, deleted]
+    types: [edited, unpublished, deleted]
   push:
     branches: [main]
     paths: [site/**, fdroid/**, .github/workflows/pages.yml]
