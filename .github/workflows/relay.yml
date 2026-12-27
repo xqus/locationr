@@ -39,6 +39,8 @@ jobs:
           head -c 145 /dev/urandom > sent
           curl -fsS -X PUT -H "Mailbox: $mailbox" -H 'Expires-In: 60' --data-binary @sent $url/v1/box
           curl -fsS -H "Mailbox: $mailbox" $url/v1/box | cmp - sent
+          # The answer stays open, so curl is stopped after the first news.
+          (curl -sN -m 3 -H "Mailboxes: $mailbox" $url/v1/watch || true) | grep "^data: 0 $(basenc --base64url -w0 sent | tr -d '=')$"
           docker exec relay /relay health
 
   publish:
@@ -80,3 +82,22 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      # The address is a secret: whoever has it can restart the relay. So curl's own messages, which can
+      # name it, are not shown.
+      - name: Tell the server about the new image
+        env:
+          WEBHOOK: ${{ secrets.PORTAINER_WEBHOOK }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "No PORTAINER_WEBHOOK is set, so no server is told."
+            exit 0
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -m 60 --retry 3 --retry-all-errors "$WEBHOOK") || true
+          echo "The server answered $code"
+          [[ "$code" == 2* ]]

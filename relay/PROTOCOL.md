@@ -16,7 +16,7 @@ described at the end. Version 2 came with 0.10.0.
 - **The relay can't pretend to be a friend,** if the two have compared the fingerprint. The key that was
   scanned is right in any case, unless someone swapped the code itself.
 
-It does not hide from the relay which IP addresses use a mailbox and when, or that a request was sent. It
+It does not hide from the relay which IP addresses use a mailbox and when, which mailboxes one phone reads, or that a request was sent. It
 does not protect what is on an unlocked phone, or what a friend does with a position. The name and relay
 address in a request can be read later by someone who has recorded it and gets both the token and one of
 the two private keys. It does not withstand a future quantum computer that opens recorded traffic.
@@ -319,6 +319,7 @@ The mailbox goes in a header, never in the URL, because proxies log URLs.
 | `PUT /v1/box` | `Mailbox: <base64url>`, `Expires-In: <seconds>` | the message, up to 256 bytes | 204 |
 | `GET /v1/box` | `Mailbox: <base64url>` | | 200 with the message, or 404 |
 | `DELETE /v1/box` | `Mailbox: <base64url>` | | 204 |
+| `GET /v1/watch` | `Mailboxes: <base64url>,<base64url>`, up to 100 | | 200, and stays open. See below |
 | `GET /health` | | | 204 when the relay is up |
 
 Installed apps, from version 0.7.0, use `GET /health` to show whether the relay is connected, so its
@@ -328,6 +329,23 @@ Other answers: 400 bad request, 413 too large, 429 too many requests (wait `Retr
 503 the relay is full. A new message replaces the one before it. `Expires-In` is the time left until
 the message ends, and the relay caps it at 24 hours. If the relay restarts it forgets everything, and the
 next update fills the mailbox again.
+
+### Waiting for news
+
+The answer to `GET /v1/watch` stays open and brings what comes into the mailboxes, as server-sent events
+(`text/event-stream`). Relays from before 28 December 2026 do not have it and answer 404. The app
+then asks with `GET /v1/box` instead.
+
+    data: <index> <message>
+
+`index` is the place of the mailbox in the header, from 0, and the message is in base64url. It is left out,
+after the space, when the mailbox is empty. The relay starts with one event for each mailbox, so nothing is
+missed between two connections. After that there is one when a message arrives or is deleted, but not when
+one ends by itself. A phone that is slow gets only the newest message. Every 45 seconds the relay
+sends a comment, `:`, so that both sides and the proxies see that the connection works.
+
+It counts as one request towards the limit, and there can be 50 connections from one address. The relay
+answers 429 to more than that, and when it has no room for more.
 
 ## What the app does
 
