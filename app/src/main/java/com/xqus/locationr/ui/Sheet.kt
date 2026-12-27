@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,14 +91,29 @@ fun SubPageTitle(title: String, onBack: () -> Unit) =
     }
 
 @Composable
-fun LinkRow(title: String, hint: String, dot: Color? = null, onClick: () -> Unit) {
+fun LinkRow(
+    title: String,
+    hint: String,
+    dot: Color? = null,
+    /** What needs attention, after the title. */
+    mark: String? = null,
+    onClick: () -> Unit,
+) {
   Row(
       Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(vertical = 10.dp),
       Arrangement.spacedBy(12.dp),
       Alignment.CenterVertically,
   ) {
     Column(Modifier.weight(1f)) {
-      Text(title, style = Kit.label)
+      // Below each other where large letters leave no room for both.
+      FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+          itemVerticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(title, style = Kit.label)
+        if (mark != null) Badge(mark, Tone.Summit)
+      }
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (dot != null) Dot(dot)
         Text(hint, style = Kit.caption)
