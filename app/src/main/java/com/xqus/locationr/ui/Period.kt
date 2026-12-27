@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.xqus.locationr.R
@@ -127,7 +128,8 @@ fun DaysDialog(days: PickedDays?, onDismiss: () -> Unit, onPick: (PickedDays) ->
             },
             enabled = state.selectedStartDateMillis != null,
         ) {
-          Text(stringResource(R.string.use_dates), style = Kit.label, color = Kit.trail)
+          // The text keeps the button's color, which is pale until a day is picked.
+          Text(stringResource(R.string.use_dates), style = Kit.label.copy(color = Color.Unspecified))
         }
       },
       dismissButton = {

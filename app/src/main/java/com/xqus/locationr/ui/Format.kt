@@ -16,6 +16,16 @@ object Format {
   fun time(millis: Long): String = time.format(local(millis))
 
   /** "37 min", "1 h 04 min". */
+  /** "2 h 40 min", rounded up, so that it is never nothing while some is left. */
+  fun timeLeft(millis: Long): String {
+    val minutes = ((millis + 59_999) / 60_000).coerceAtLeast(1)
+    return when {
+      minutes < 60 -> "$minutes min"
+      minutes % 60 == 0L -> "${minutes / 60} h"
+      else -> "${minutes / 60} h ${minutes % 60} min"
+    }
+  }
+
   fun duration(millis: Long): String {
     val minutes = millis / 60_000
     return if (minutes < 60) "$minutes min" else String.format(Locale.ROOT, "%d h %02d min", minutes / 60, minutes % 60)

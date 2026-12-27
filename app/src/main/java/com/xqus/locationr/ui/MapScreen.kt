@@ -115,6 +115,9 @@ fun MapScreen(
 
   var period by remember { mutableStateOf<MapPeriod>(Period.Today) }
   var summary by remember { mutableStateOf<Summary?>(null) }
+  /** The period that the summary and the hotspots are of. They are a moment behind the one that was picked. */
+  var summaryPeriod by remember { mutableStateOf(period) }
+  var hotspotsPeriod by remember { mutableStateOf(period) }
   LaunchedEffect(history, period) {
     history.eachPoints { points ->
       summary =
@@ -122,6 +125,7 @@ fun MapScreen(
             val (from, until) = period.millis()
             points.cutAt(until, recordingNow()) { cut, now -> Tracks.summarize(cut, from, now) }
           }
+      summaryPeriod = period
     }
   }
   val hotspots by
@@ -136,13 +140,14 @@ fun MapScreen(
                   Hotspots.of(cut, geo, now, from, history.zones.orEmpty())
                 }
               }
+          hotspotsPeriod = period
         }
       }
   val insights = history.insights
   val ofHistory =
       remember(showsHotspots, summary, hotspots, insights) {
         if (showsHotspots) hotspots?.squares.orEmpty().let { MapContent(squares = it, fit = aroundTheTop(it)) }
-        else routes(summary ?: Summary.Empty, history, period.millis())
+        else routes(summary ?: Summary.Empty, history, summaryPeriod.millis())
       }
   val here = rememberHere(history, access)
   val peakPins =
@@ -172,7 +177,8 @@ fun MapScreen(
         ready = peak != null || if (showsHotspots) hotspots != null else summary != null,
         insets = MapInsets(top = 120.dp, bottom = 260.dp, side = 96.dp),
         modifier = Modifier.fillMaxSize(),
-        fitKey = showsHotspots to focus?.second,
+        // Another period can be somewhere else in the world.
+        fitKey = Triple(showsHotspots, if (showsHotspots) hotspotsPeriod else summaryPeriod, focus?.second),
         showPosition = access.isGranted,
         followRequest = follow,
         onFriend = { tapped = it },
@@ -185,7 +191,11 @@ fun MapScreen(
     ) {
       Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         TopBar {
-          PeriodButton(period) { period = it }
+          PeriodButton(period) {
+            period = it
+            // Show the period now, and no longer the user's own position.
+            follow = 0
+          }
           VerticalDivider(Modifier.height(24.dp), color = Kit.lineStrong)
           Box(Modifier.weight(1f)) { if (showsHotspots) MostTime(hotspots) else Distances(summary) }
           HotspotsButton(showsHotspots) { showsHotspots = it }

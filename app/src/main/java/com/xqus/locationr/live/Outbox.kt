@@ -40,6 +40,8 @@ data class Share(
     /** Requests in a row that failed, and when the last one did. */
     val failures: Int = 0,
     val failedAt: Long = 0,
+    /** When the user chose [until], or 0 if that was not kept. */
+    val since: Long = 0,
 ) {
   /** True while new positions are sent to the friend. */
   val isLive

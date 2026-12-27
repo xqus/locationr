@@ -141,14 +141,15 @@ class Friends(
       start(friend, System.currentTimeMillis() + Share.ONCE_MILLIS, isOnce = true)
 
   private suspend fun start(friend: Friend, until: Long, isOnce: Boolean) {
+    val now = System.currentTimeMillis()
     val line = live.state.value.lines.firstOrNull { it.friendId == friend.id }
     if (line != null) {
-      live.start(Share(friend.id, friend.name, line.relay, null, until, isOnce))
+      live.start(Share(friend.id, friend.name, line.relay, null, until, isOnce, since = now))
       return
     }
     if (friend.stage != Friend.Stage.Old) return
     val channel = withContext(Dispatchers.IO) { channels(friend)?.toFriend } ?: return
-    live.start(Share(friend.id, friend.name, settings.relay, channel, until, isOnce))
+    live.start(Share(friend.id, friend.name, settings.relay, channel, until, isOnce, since = now))
   }
 
   /** Looks for requests to this phone. */

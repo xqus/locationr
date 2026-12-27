@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -67,12 +68,13 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 
 @Composable
-fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) =
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, isSmall: Boolean = false) =
     OutlinedButton(
         onClick,
-        modifier.heightIn(min = 52.dp),
+        modifier.heightIn(min = if (isSmall) 40.dp else 52.dp),
         shape = CircleShape,
         border = BorderStroke(1.dp, Kit.lineStrong),
+        contentPadding = if (isSmall) PaddingValues(14.dp, 8.dp) else ButtonDefaults.ContentPadding,
     ) {
       Text(text, style = Kit.label)
     }

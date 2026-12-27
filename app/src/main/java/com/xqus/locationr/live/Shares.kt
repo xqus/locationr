@@ -90,6 +90,7 @@ class ShareStore(context: Context) {
           hasNews = entry.optBoolean("news"),
           // Versions before 0.9.0 did not store it.
           heldUntil = entry.optLong("held", entry.getLong("until")),
+          since = entry.optLong("since"),
       )
 
   private fun json(share: Share) =
@@ -102,6 +103,7 @@ class ShareStore(context: Context) {
           .put("stopped", share.isStopped)
           .put("news", share.hasNews)
           .put("held", share.heldUntil)
+          .put("since", share.since)
           .put("sent", share.sent?.let(::json))
           .apply { share.channel?.let { put("key", encode(it.key)).put("mailbox", encode(it.mailbox)) } }
 
