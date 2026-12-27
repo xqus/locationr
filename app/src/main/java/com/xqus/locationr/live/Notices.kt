@@ -6,11 +6,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.icu.text.ListFormatter
+import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.MainActivity
 import com.xqus.locationr.R
 import com.xqus.locationr.ui.Format
 import com.xqus.locationr.ui.midnight
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.owntracks.android.services.MonitoringMode
 import org.owntracks.android.services.Recorder
 import org.owntracks.android.services.RecorderNotice
@@ -59,6 +64,7 @@ internal class Notices(private val context: Context) {
                 Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN_FRIENDS),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
+        publicTitle = context.getString(R.string.notice_sharing_public),
     )
   }
 
@@ -72,6 +78,7 @@ internal class Notices(private val context: Context) {
             ended ?: nothing,
             lines = listOfNotNull(nothing, ended),
             actions = MonitoringMode.entries.map(::pick),
+            publicTitle = if (ended == null) null else context.getString(R.string.mode_paused),
         )
     manager.notify(PAUSED_ID, notice.build(context, isOngoing = false))
   }
@@ -131,7 +138,7 @@ internal class Notices(private val context: Context) {
 /** The mode buttons of the notifications. */
 class NoticeReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    if (intent.action == PAUSE) return Recorder.stop(context)
+    if (intent.action == PAUSE) return pause(context)
     val mode = MonitoringMode.entries.firstOrNull { it.name == intent.action } ?: return
     Recorder.setMode(context, mode)
     if (Recorder.recording.value) return
@@ -142,7 +149,23 @@ class NoticeReceiver : BroadcastReceiver() {
     }
   }
 
+  /** Without the service, only this keeps the app alive until the relay has been told. */
+  private fun pause(context: Context) {
+    val live = (context.applicationContext as LocationrApp).live
+    val pending = goAsync()
+    Recorder.stop(context)
+    CoroutineScope(Dispatchers.Default).launch {
+      try {
+        withTimeoutOrNull(MOST_MILLIS) { live.settle() }
+      } finally {
+        pending.finish()
+      }
+    }
+  }
+
   companion object {
+    /** Android gives a receiver 10 seconds. */
+    private const val MOST_MILLIS = 9_000L
     const val PAUSE = "pause"
   }
 }

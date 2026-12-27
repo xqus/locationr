@@ -107,7 +107,6 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
-import org.maplibre.android.style.layers.PropertyFactory.symbolSortKey
 import org.maplibre.android.style.layers.PropertyFactory.textAnchor
 import org.maplibre.android.style.layers.PropertyFactory.textColor
 import org.maplibre.android.style.layers.PropertyFactory.textField
@@ -145,10 +144,14 @@ private const val ZONE_NAME_SOURCE = "zone-names"
 /** Half of what is seen around the middle, so that the circle fits on a small phone. */
 private const val FOCUS_DP = 100.0
 
-/** From this zoom on the peaks have their names and none are grouped. */
+/** From this zoom on no peaks are grouped. */
 private const val PEAK_ZOOM = 10
+
+/** The size of the pictures. Only a picked peak is drawn larger, the others stay in the background. */
 private const val PEAK_DP = 22
-private const val FAR_PEAK_DP = 16
+private const val PICKED_PEAK_SIZE = 1.5
+private const val PEAK_SIZE = 14.0 / PEAK_DP
+private const val FAR_PEAK_SHARE = 0.8f
 private const val PEAK_GROUP_DP = 40
 
 /** Between these the spots of a stay may grow with the map. */
@@ -161,8 +164,8 @@ private const val HEAT_FACTOR = 0.3989
 /** Around the tap, beyond the edge of the picture that is hit. */
 private const val TAP_DP = 6
 
-/** A peak is drawn smaller than a friend. */
-private const val PEAK_TAP_DP = 10
+/** A peak is drawn much smaller than a friend, but is as easy to hit. */
+private const val PEAK_TAP_DP = 17
 
 private const val SQUARE_METERS = 324.0
 private const val LEAST_SQUARE_DP = 20.0
@@ -323,7 +326,7 @@ fun TrackMap(
     }
     loadedStyle.getSourceAs<GeoJsonSource>(PEAK_SOURCE)?.setGeoJson(peaks(single))
     loadedStyle.getSourceAs<GeoJsonSource>(PEAK_GROUP_SOURCE)?.setGeoJson(peaks(grouped))
-    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_NAME_SOURCE)?.setGeoJson(peaks(content.peaks))
+    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_NAME_SOURCE)?.setGeoJson(peaks(content.peaks.filter { it.isPicked }))
     loadedStyle.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(markers(content.markers))
     for (friend in content.friends) {
       val picture = FriendPins.picture(friend.name)
@@ -359,7 +362,13 @@ fun TrackMap(
           LocationComponentActivationOptions.builder(context, loadedStyle)
               .locationComponentOptions(
                   // The dot jumps. Gliding would draw the map all the time, which costs battery.
-                  LocationComponentOptions.builder(context).trackingAnimationDurationMultiplier(0f).build(),
+                  LocationComponentOptions.builder(context)
+                      .trackingAnimationDurationMultiplier(0f)
+                      .backgroundDrawable(R.drawable.position_ring)
+                      .backgroundDrawableStale(R.drawable.position_ring)
+                      // Otherwise the dot hides the letter of a friend who is in the same place.
+                      .layerBelow("friends")
+                      .build(),
               )
               .build(),
       )
@@ -565,14 +574,14 @@ private fun drawPeak(context: Context, isReached: Boolean): Bitmap {
 private fun peaks(peaks: List<PeakPin>) =
     FeatureCollection.fromFeatures(
         peaks.map {
-          val size = if (it.isPicked) 1.5 else 1.0
+          val size = if (it.isPicked) PICKED_PEAK_SIZE else PEAK_SIZE
           Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
             addStringProperty("id", it.index.toString())
             addStringProperty("label", it.name)
             addStringProperty("picture", peakPicture(it.isReached))
             addStringProperty("color", (if (it.isReached) Kit.ink else Kit.inkMuted).css())
             addNumberProperty("size", size)
-            addNumberProperty("order", if (it.isPicked) 0 else if (it.isReached) 1 else 2)
+            addNumberProperty("opacity", if (it.isPicked) 1 else if (it.isReached) 0.85 else 0.6)
             // The name begins 4 dp from the icon. The map counts in the size of the letters.
             addProperty("offset", JsonArray().apply { add((PEAK_DP / 2 * size + 4) / PEAK_NAME_SP); add(0) })
           }
@@ -674,6 +683,11 @@ private fun Style.addHistoryLayers() {
   )
   addPeakLayers()
   addSource(GeoJsonSource(MARKER_SOURCE))
+  // A dark edge around the pale ring, which alone would be lost on the light map.
+  addLayer(
+      CircleLayer("marker-edges", MARKER_SOURCE)
+          .withProperties(circleColor(Kit.ink.toArgb()), circleRadius(9.75f)),
+  )
   addLayer(
       CircleLayer("markers", MARKER_SOURCE)
           .withProperties(
@@ -778,14 +792,16 @@ private fun Style.addPeakLayers() {
                 iconSize(
                     step(
                         zoom(),
-                        product(get("size"), literal(FAR_PEAK_DP.toFloat() / PEAK_DP)),
+                        product(get("size"), literal(FAR_PEAK_SHARE)),
                         stop(PEAK_ZOOM, get("size")),
                     ),
                 ),
+                iconOpacity(get("opacity")),
                 iconAllowOverlap(true),
             ),
     )
   }
+  // Only a peak that was picked has its name here. The others tell theirs when they are tapped.
   addSource(GeoJsonSource(PEAK_NAME_SOURCE))
   addLayer(
       SymbolLayer("peak-names", PEAK_NAME_SOURCE)
@@ -798,8 +814,6 @@ private fun Style.addPeakLayers() {
               textHaloWidth(1.5f),
               textAnchor(Property.TEXT_ANCHOR_LEFT),
               textOffset(get("offset")),
-              symbolSortKey(get("order")),
-          )
-          .apply { minZoom = PEAK_ZOOM.toFloat() },
+          ),
   )
 }

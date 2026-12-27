@@ -96,8 +96,6 @@
     <string name="working">Working it out on your phone.</string>
 
     <string name="show_hotspots">Show hotspots</string>
-    <string name="less">Less</string>
-    <string name="more">More</string>
     <string name="no_hotspots">Places where you spend time show up here.</string>
     <string name="where_you_have_been">Where you have been</string>
     <string name="europe">Europe</string>
@@ -164,7 +162,6 @@
         <item quantity="one">%d city</item>
         <item quantity="other">%d cities</item>
     </plurals>
-    <string name="regions_and_cities">%1$d of %2$d regions, %3$s</string>
     <string name="regions_and_municipalities">%1$d of %2$d regions, %3$d of %4$d municipalities</string>
     <string name="city_map_description">Map of %s with the squares you have visited</string>
     <plurals name="days">
@@ -439,6 +436,7 @@
     <string name="notice_recording">Recording, %s</string>
     <string name="notice_stored">Stored encrypted on this phone</string>
     <string name="notice_sharing_one">Sharing your position with %s</string>
+    <string name="notice_sharing_public">Sharing your position</string>
     <string name="notice_sharing">Sharing with %s</string>
     <string name="notice_sharing_many">Sharing with %d friends</string>
     <string name="notice_encrypted">%s, encrypted</string>

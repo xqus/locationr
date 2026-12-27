@@ -24,6 +24,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.owntracks.android.services.Recorder
@@ -79,13 +81,18 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
         wasRecording = isRecording
         if (!isRecording && live.isNotEmpty()) {
           outbox.stop { it.isLive }
-          outbox.save()
-          work()
+          saveAndWork()
         }
       }
     }
-    scope.launch {
-      combine(Recorder.mode, shares, notices::recording).collect { Recorder.notice.value = it }
+    // Not in the queue of the requests, or a slow relay would hold it back.
+    scope.launch(Dispatchers.Default) {
+      val live =
+          shares
+              .map { all -> all.filter { it.isLive } }
+              // A position that was sent changes nothing in it.
+              .distinctUntilChanged { a, b -> Notices.endings(a) == Notices.endings(b) }
+      combine(Recorder.mode, live, notices::recording).collect { Recorder.notice.value = it }
     }
   }
 
@@ -156,10 +163,19 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
   private fun change(edit: () -> Unit) =
       scope.launch {
         edit()
-        // Before any request, or a stop is lost if the app dies while the relay is slow.
-        outbox.save()
-        work()
+        saveAndWork()
       }
+
+  /** Before any request, or a stop is lost if the app dies while the relay is slow. */
+  private fun saveAndWork() {
+    outbox.save()
+    // The alarm tries again if this is not finished.
+    plan()
+    work()
+  }
+
+  /** Returns when all that was asked for until now is done or has failed. */
+  internal suspend fun settle() = withContext(oneAtATime) {}
 
   private fun work() {
     // Not itself, if it is the one that called.

@@ -171,12 +171,13 @@ private fun Countries(geo: Geo, insights: Insights, onCountry: (Int) -> Unit) {
       if (i > 0) RowDivider()
       val share = shares[index]
       val count = insights.cities.keys.count { geo.cities[it].country == index }
-      val cities = pluralStringResource(R.plurals.x_cities, count, count)
+      val cities = if (count == 0) null else pluralStringResource(R.plurals.x_cities, count, count)
+      val regions = share?.let { stringResource(R.string.x_of_regions, it.part, it.total) }
       PlaceRow(
           geo.countries[index].name,
           R.drawable.ic_flag,
           Tone.Voyage,
-          if (share == null) cities else stringResource(R.string.regions_and_cities, share.part, share.total, cities),
+          listOfNotNull(regions, cities).joinToString().ifEmpty { null },
           share?.percent?.let(Format::percent),
           onClick = { onCountry(index) },
       )

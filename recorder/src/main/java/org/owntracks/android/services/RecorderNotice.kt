@@ -19,6 +19,8 @@ class RecorderNotice(
     val actions: List<Action> = emptyList(),
     /** Null opens the app. */
     val onOpen: PendingIntent? = null,
+    /** Shown in place of it all on a locked phone that hides what is private. Null if nothing is. */
+    val publicTitle: String? = null,
 ) {
   class Action(val label: String, val onPress: PendingIntent)
 
@@ -43,6 +45,12 @@ class RecorderNotice(
         .setContentIntent(open)
         .setOngoing(isOngoing)
         .setOnlyAlertOnce(true)
+        .setVisibility(if (publicTitle == null) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
+        .setPublicVersion(
+            publicTitle?.let {
+              NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_recording).setContentTitle(it).build()
+            },
+        )
         .apply {
           if (isOngoing) {
             setCategory(NotificationCompat.CATEGORY_SERVICE)

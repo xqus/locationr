@@ -323,10 +323,10 @@ fun CoverageBar(
     }
 
 @Composable
-fun CoverageScale(from: String, to: String, colors: List<Color> = Kit.cover) =
+fun CoverageScale(from: String, to: String) =
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(from, Modifier.padding(end = 3.dp), style = Kit.caption)
-      for (color in colors) Box(Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(2.dp)).background(color))
+      for (color in Kit.cover) Box(Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(2.dp)).background(color))
       Text(to, Modifier.padding(start = 3.dp), style = Kit.caption)
     }
 
