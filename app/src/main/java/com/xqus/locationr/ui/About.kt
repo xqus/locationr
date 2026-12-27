@@ -67,6 +67,16 @@ private sealed interface AboutPage {
 
   data object MapStyle : AboutPage
 
+  data object Export : AboutPage
+
+  data object MakeBackup : AboutPage
+
+  data object MakeGpx : AboutPage
+
+  data object Ready : AboutPage
+
+  data object Restore : AboutPage
+
   data class Text(val title: String, val text: LicenseText) : AboutPage
 }
 
@@ -94,6 +104,17 @@ fun About(onClose: () -> Unit, onDelete: () -> Unit) {
       AboutPage.Libraries -> LibrariesPage(pages::add, back)
       AboutPage.Data -> DataPage(pages::add, back)
       AboutPage.MapStyle -> MapStylePage(back)
+      AboutPage.Export ->
+          ExportPage(
+              onBackup = { pages += AboutPage.MakeBackup },
+              onGpx = { pages += AboutPage.MakeGpx },
+              onRestore = { pages += AboutPage.Restore },
+              back,
+          )
+      AboutPage.MakeBackup -> MakeBackupPage(onReady = { pages[pages.lastIndex] = AboutPage.Ready }, back)
+      AboutPage.MakeGpx -> MakeGpxPage(onReady = { pages[pages.lastIndex] = AboutPage.Ready }, back)
+      AboutPage.Ready -> ReadyPage(back)
+      AboutPage.Restore -> RestorePage(back)
       is AboutPage.Text -> LicenseTextPage(page, back)
     }
   }
@@ -114,6 +135,7 @@ private fun Front(onOpen: (AboutPage) -> Unit, onClose: () -> Unit, onDelete: ()
           Column {
             HorizontalDivider(color = Kit.line)
             StorageRow()
+            LinkRow(stringResource(R.string.export), stringResource(R.string.export_hint)) { onOpen(AboutPage.Export) }
             LinkRow(stringResource(R.string.privacy), stringResource(R.string.privacy_hint)) { onOpen(AboutPage.Privacy) }
             LinkRow(stringResource(R.string.license), stringResource(R.string.license_hint)) { onOpen(AboutPage.License) }
             LinkRow(stringResource(R.string.libraries), stringResource(R.string.libraries_hint)) { onOpen(AboutPage.Libraries) }

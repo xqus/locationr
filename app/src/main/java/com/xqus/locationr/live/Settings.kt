@@ -27,6 +27,11 @@ class Settings(context: Context) {
     get() = prefs.getBoolean("has_moved_zones", false)
     set(value) = prefs.edit().putBoolean("has_moved_zones", value).apply()
 
+  /** When a backup was last shared or saved, or 0. */
+  var lastBackup: Long
+    get() = prefs.getLong("last_backup", 0)
+    set(value) = prefs.edit().putLong("last_backup", value).apply()
+
   fun clearSharing() = prefs.edit().remove("relay").remove("name").apply()
 
   companion object {

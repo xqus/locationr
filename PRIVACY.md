@@ -1,8 +1,8 @@
 # Privacy policy for Locationr
 
-Last updated: 26 December 2026
+Last updated: 27 December 2026
 
-Locationr is an Android app made by Audun Larsen. It keeps a record of where you have been on your own phone. Your history is never sent to us or anyone else. Your current position leaves the phone only if you share it with a friend. The app has no account, ads or analytics.
+Locationr is an Android app made by Audun Larsen. It keeps a record of where you have been on your own phone. Your history is never sent to us, and goes to someone else only if you export it and send the file yourself. Your current position leaves the phone only if you share it with a friend. The app has no account, ads or analytics.
 
 ## What the app stores on your phone
 
@@ -10,7 +10,8 @@ Locationr is an Android app made by Audun Larsen. It keeps a record of where you
 - **Scanned posts:** the code of a Stolpejakten post, the number if you type it, the time and where you stood. The camera is used only to read codes, and no picture is kept.
 - **Friends and friend requests:** each friend's name, their public key, the address of their relay, which is a small server that passes on live positions, when you became friends, and whether you have compared fingerprints. Requests you have sent or received are kept until they are answered or run out, after 30 days at most.
 - **Zones:** the name, place and size of each zone you make, and whether it is private.
-- **Settings,** such as the recording mode, your relay's address, another map server, and the name you show to friends.
+- **The last file you exported,** in the app's own storage, so that the app you share it with can read it. A backup is encrypted, and a GPX file is not. The file is deleted when you make another, or when the app starts more than an hour later.
+- **Settings,** such as the recording mode, your relay's address, another map server, the name you show to friends, and when you last made a backup.
 - **Relay numbers:** how many live positions your phone has sent and received through your relay, how many requests it answered, and when it last answered. They hold no positions or names, are not encrypted, and are not sent anywhere.
 
 Your history, scanned posts, friends and zones are encrypted. They can be opened only after you unlock the app with your fingerprint, face or phone PIN. The app also keeps what it needs to send to your friends while it is locked: keys that can send but not read, the names of friends you share with now, and the last position it sent them. That is encrypted too, but does not need an unlock. The names and the position are removed when sharing ends, and the keys when the friendship ends. What is needed to tell a friend's phone that a friendship has ended is kept for up to 30 days. The settings are not encrypted. Nothing the app stores is included in Android's backups.
@@ -19,13 +20,14 @@ Your history, scanned posts, friends and zones are encrypted. They can be opened
 
 - **Map requests:** when the map is open, the app loads it from OpenFreeMap. OpenFreeMap receives your IP address and which area you look at, which can be close to where you are. It says that its normal access logs leave out both, that error logs can include both for up to 7 days, and that logs from security incidents can hold IP addresses for up to 30 days. If you choose another map server, that server receives these requests instead. See [OpenFreeMap's privacy policy](https://openfreemap.org/privacy/).
 - **Share cards:** a card is a picture that you make. It is saved in your phone's Pictures folder without encryption, and goes elsewhere only if you share it, or if another app backs up your pictures. Nothing recorded in a zone you marked as private is added to a card.
+- **Backups and GPX files:** only if you make one and share or save it. A backup holds your positions, scanned posts and zones, encrypted with a password that you choose. Whoever gets the file can't open it without the password, but could try to guess it, so choose a long one. It holds no friends. A GPX file holds your routes and scanned posts without encryption, so whoever gets it can read them. What was recorded in your private zones is left out unless you choose to include it. The app or service you send a file to handles it under its own terms.
 - **Live sharing:** only if you add friends and use it. See below.
 
 We do not sell your data.
 
 ## How long data is kept
 
-Your history stays on the phone until you delete it. You can delete all of it in the app, or by uninstalling the app. Pictures you saved stay until you delete them yourself.
+Your history stays on the phone until you delete it. You can delete all of it in the app, or by uninstalling the app. Pictures, backups and GPX files that you saved or shared stay until you delete them yourself.
 
 ## Live sharing with friends
 

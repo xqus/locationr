@@ -290,10 +290,11 @@ class Vault(private val context: Context) {
    */
   fun restore(backup: BackupContents): BackupContents {
     val missing = backup.missingIn(contents())
+    // First, so that nothing from a private zone is ever here without it.
+    missing.zones.forEach(::saveZone)
     // A few at a time, so that the recorder and the lock never wait long.
     for (points in missing.points.chunked(RESTORE_ROWS)) insert("points", points.map { it.encode() })
     for (posts in missing.posts.chunked(RESTORE_ROWS)) insert("posts", posts.map { it.encode() })
-    missing.zones.forEach(::saveZone)
     _changes.value++
     return missing
   }
