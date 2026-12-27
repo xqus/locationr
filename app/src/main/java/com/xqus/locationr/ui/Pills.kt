@@ -21,8 +21,6 @@ internal class Pills(private val context: Context) {
         textSize = 11 * density
       }
 
-  fun draw(text: String): Bitmap = draw(text, null, 22, Kit.ink, Kit.ink)
-
   /**
    * How many places lie here, and before that in gold how many of them were reached, such as "1/8". Its edge is pale,
    * because the places are only a background.

@@ -17,12 +17,15 @@ data class FriendPin(
     val name: String,
     val latitude: Double,
     val longitude: Double,
-    /** How long ago the friend was seen, if that is so long that they may be somewhere else. */
-    val age: String?,
+    /** Seen so long ago that they may be somewhere else. The details say when. */
+    val isOld: Boolean,
 )
 
 /** A phone that lies still can take 25 minutes from one message to the next. */
 internal const val OLD_MILLIS = 30 * 60_000L
+
+/** How much of an old one is seen on the map, where nothing else tells that it is old. */
+internal const val OLD_OPACITY = 0.38
 
 /** White letters can be read on all of these, and none is the color of a route. */
 private val friendColors =

@@ -324,8 +324,10 @@ internal class Drawing(
     // Of a very long list there is room for a part, and the visited ones must not be the ones left out.
     val shown = if (places.size <= room) places else places.sortedByDescending { it.second }.take(room)
     val cell = inner.width() / columns
-    val top = inner.centerY() - cell * ((shown.size + columns - 1) / columns) / 2
-    shown.chunked(columns).forEachIndexed { row, line ->
+    val lines = (shown.size + columns - 1) / columns
+    val top = inner.centerY() - cell * lines / 2
+    // As even as possible, so that no place is alone on the last line.
+    shown.chunked((shown.size + lines - 1) / lines).forEachIndexed { row, line ->
       val start = inner.centerX() - cell * line.size / 2
       line.forEachIndexed { i, (kind, isReached) ->
         drawIcon(kind, isReached, start + cell * (i + 0.5f), top + cell * (row + 0.5f), cell * 0.75f)

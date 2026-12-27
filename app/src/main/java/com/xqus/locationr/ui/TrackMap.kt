@@ -103,10 +103,8 @@ import org.maplibre.android.style.layers.PropertyFactory.heatmapOpacity
 import org.maplibre.android.style.layers.PropertyFactory.heatmapRadius
 import org.maplibre.android.style.layers.PropertyFactory.heatmapWeight
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
-import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
-import org.maplibre.android.style.layers.PropertyFactory.iconOffset
 import org.maplibre.android.style.layers.PropertyFactory.iconOpacity
 import org.maplibre.android.style.layers.PropertyFactory.iconSize
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
@@ -361,9 +359,6 @@ fun TrackMap(
     for (friend in content.friends) {
       val picture = FriendPins.picture(friend.name)
       if (loadedStyle.getImage(picture) == null) loadedStyle.addImage(picture, pins.draw(friend.name))
-      if (friend.age != null && loadedStyle.getImage(friend.age) == null) {
-        loadedStyle.addImage(friend.age, pills.draw(friend.age))
-      }
     }
     loadedStyle.getSourceAs<GeoJsonSource>(FRIEND_SOURCE)?.setGeoJson(friends(content.friends))
   }
@@ -648,8 +643,7 @@ private fun friends(friends: List<FriendPin>) =
           Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
             addStringProperty("id", it.id)
             addStringProperty("picture", FriendPins.picture(it.name))
-            addNumberProperty("opacity", if (it.age == null) 1 else 0.55)
-            if (it.age != null) addStringProperty("age", it.age)
+            addNumberProperty("opacity", if (it.isOld) OLD_OPACITY else 1)
           }
         },
     )
@@ -751,17 +745,6 @@ private fun Style.addHistoryLayers() {
           .withProperties(
               iconImage(get("picture")),
               iconOpacity(get("opacity")),
-              iconAllowOverlap(true),
-              iconIgnorePlacement(true),
-          ),
-  )
-  addLayer(
-      SymbolLayer("friend-ages", FRIEND_SOURCE)
-          .withFilter(has("age"))
-          .withProperties(
-              iconImage(get("age")),
-              iconAnchor(Property.ICON_ANCHOR_TOP),
-              iconOffset(arrayOf(0f, 20f)),
               iconAllowOverlap(true),
               iconIgnorePlacement(true),
           ),

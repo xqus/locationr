@@ -334,12 +334,10 @@ private const val REQUEST_MILLIS = 5 * 60_000L
 
 private const val OFTEN_MILLIS = 5_000L
 
-@Composable
 fun friendPins(friends: Friends): List<FriendPin> =
     friends.friends.mapNotNull { friend ->
       friends.positionOf(friend)?.let {
-        val age = if (friends.now - seenAt(it) > OLD_MILLIS) age(it, friends.now) else null
-        FriendPin(friend.id, friend.name, it.latitude, it.longitude, age)
+        FriendPin(friend.id, friend.name, it.latitude, it.longitude, isOld = friends.now - seenAt(it) > OLD_MILLIS)
       }
     }
 
