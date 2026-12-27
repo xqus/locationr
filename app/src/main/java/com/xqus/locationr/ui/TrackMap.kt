@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,7 +27,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.gson.JsonArray
+import androidx.lifecycle.withStarted
 import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.Grid
@@ -62,20 +63,25 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.expressions.Expression.accumulated
+import org.maplibre.android.style.expressions.Expression.all
 import org.maplibre.android.style.expressions.Expression.concat
 import org.maplibre.android.style.expressions.Expression.eq
 import org.maplibre.android.style.expressions.Expression.exponential
 import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.expressions.Expression.gt
 import org.maplibre.android.style.expressions.Expression.has
 import org.maplibre.android.style.expressions.Expression.heatmapDensity
 import org.maplibre.android.style.expressions.Expression.interpolate
 import org.maplibre.android.style.expressions.Expression.linear
 import org.maplibre.android.style.expressions.Expression.literal
 import org.maplibre.android.style.expressions.Expression.max
+import org.maplibre.android.style.expressions.Expression.not
 import org.maplibre.android.style.expressions.Expression.product
 import org.maplibre.android.style.expressions.Expression.rgba
 import org.maplibre.android.style.expressions.Expression.step
 import org.maplibre.android.style.expressions.Expression.stop
+import org.maplibre.android.style.expressions.Expression.sum
 import org.maplibre.android.style.expressions.Expression.zoom
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
@@ -83,7 +89,6 @@ import org.maplibre.android.style.layers.HeatmapLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
-import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
@@ -131,11 +136,9 @@ private const val SQUARE_SOURCE = "squares"
 private const val DRIFT_SOURCE = "drifts"
 private const val PEAK_SOURCE = "peaks"
 
-/** The peaks that are grouped when they are close together. */
+/** All the peaks but the picked one. */
 private const val PEAK_GROUP_SOURCE = "peak-groups"
 
-/** On their own, because nothing of a source is drawn before the letters for it are there. */
-private const val PEAK_NAME_SOURCE = "peak-names"
 private const val MARKER_SOURCE = "markers"
 private const val FRIEND_SOURCE = "friends"
 private const val ZONE_SOURCE = "zones"
@@ -145,14 +148,17 @@ private const val ZONE_NAME_SOURCE = "zone-names"
 private const val FOCUS_DP = 100.0
 
 /** From this zoom on no peaks are grouped. */
-private const val PEAK_ZOOM = 10
+private const val PEAK_ZOOM = 11
+
+/** From further away only groups with a reached peak are drawn. The others would cover the map. */
+private const val UNREACHED_ZOOM = 8.5f
 
 /** The size of the pictures. Only a picked peak is drawn larger, the others stay in the background. */
 private const val PEAK_DP = 22
-private const val PICKED_PEAK_SIZE = 1.5
-private const val PEAK_SIZE = 14.0 / PEAK_DP
+private const val PICKED_PEAK_SIZE = 1.5f
+private const val PEAK_SIZE = 14f / PEAK_DP
 private const val FAR_PEAK_SHARE = 0.8f
-private const val PEAK_GROUP_DP = 40
+private const val PEAK_GROUP_DP = 92
 
 /** Between these the spots of a stay may grow with the map. */
 private const val FAR_ZOOM = 8
@@ -177,7 +183,8 @@ data class MapContent(
     val legs: List<Leg> = emptyList(),
     /** The stays. The [legs] end at their edges. */
     val drifts: List<Drift> = emptyList(),
-    val peaks: List<PeakPin> = emptyList(),
+    /** They are grouped where they are close together. */
+    val peaks: PeakPins? = null,
     val markers: List<Marker> = emptyList(),
     val friends: List<FriendPin> = emptyList(),
     /** Latitudes and longitudes the first view should hold. */
@@ -258,6 +265,12 @@ fun TrackMap(
   val top = with(density) { insets.top.roundToPx() }
   val bottom = with(density) { insets.bottom.roundToPx() }
 
+  var failures by remember { mutableIntStateOf(0) }
+  val styleBuilder = {
+    val styleUrl = (context.applicationContext as LocationrApp).settings.mapStyle.ifEmpty { STYLE_URL }
+    Style.Builder().fromUri(styleUrl)
+  }
+  val pills = remember { Pills(context) }
   val view = remember {
     (context.applicationContext as LocationrApp).mapReady
     // A texture can be clipped and scrolled with the page around it. It is slower, so only there.
@@ -265,8 +278,16 @@ fun TrackMap(
       onCreate(null)
       // Android would darken the whole map while it has keyboard focus.
       defaultFocusHighlightEnabled = false
-      addOnDidFailLoadingMapListener { currentOnFailed(true) }
+      addOnDidFailLoadingMapListener {
+        currentOnFailed(true)
+        failures++
+      }
       addOnDidFinishLoadingMapListener { currentOnFailed(false) }
+      // How many peaks a group has is known only once it is on the screen.
+      addOnStyleImageMissingListener { id ->
+        val numbers = id.takeIf { it.startsWith(PEAKS) }?.removePrefix(PEAKS)?.split('/')?.mapNotNull { it.toIntOrNull() }
+        if (numbers?.size == 2) style?.addImage(id, pills.peaks(count = numbers[1], reached = numbers[0]))
+      }
       getMapAsync { loaded ->
         map = loaded
         loaded.uiSettings.isLogoEnabled = false
@@ -276,8 +297,9 @@ fun TrackMap(
         loaded.uiSettings.compassGravity = Gravity.TOP or Gravity.END
         loaded.uiSettings.setCompassMargins(0, with(density) { 120.dp.roundToPx() }, with(density) { 20.dp.roundToPx() }, 0)
         loaded.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(62.0, 12.0), 3.0))
-        val styleUrl = (context.applicationContext as LocationrApp).settings.mapStyle.ifEmpty { STYLE_URL }
-        loaded.setStyle(Style.Builder().fromUri(styleUrl)) {
+        loaded.setStyle(styleBuilder())
+        // Not as the callback of setStyle, which is forgotten if the first try to load fails.
+        loaded.getStyle {
           it.addHistoryLayers()
           style = it
         }
@@ -308,25 +330,24 @@ fun TrackMap(
 
   AndroidView({ view }, modifier)
 
-  val pills = remember { Pills(context) }
+  // The map library gives up after some errors. Try again, less and less often, but only while the map is seen.
+  LaunchedEffect(failures) {
+    if (failures == 0 || style != null) return@LaunchedEffect
+    delay((failures * 5_000L).coerceAtMost(60_000L))
+    lifecycle.withStarted { if (style == null) map?.setStyle(styleBuilder()) }
+  }
+
   val pins = remember { FriendPins(context) }
   LaunchedEffect(style, content) {
     val loadedStyle = style ?: return@LaunchedEffect
     loadedStyle.getSourceAs<GeoJsonSource>(ZONE_SOURCE)?.setGeoJson(circles(content.zones))
     loadedStyle.getSourceAs<GeoJsonSource>(ZONE_NAME_SOURCE)?.setGeoJson(names(content.zones))
     loadedStyle.getSourceAs<GeoJsonSource>(DRIFT_SOURCE)?.setGeoJson(drifts(content.drifts))
-    // The one that was picked must be seen, so it is not grouped.
-    val (single, grouped) = content.peaks.partition { it.isReached || it.isPicked }
     for (isReached in listOf(true, false)) {
       val picture = peakPicture(isReached)
       if (loadedStyle.getImage(picture) == null) loadedStyle.addImage(picture, drawPeak(context, isReached))
     }
-    for (count in 2..grouped.size) {
-      if (loadedStyle.getImage("$PEAKS$count") == null) loadedStyle.addImage("$PEAKS$count", pills.peaks(count))
-    }
-    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_SOURCE)?.setGeoJson(peaks(single))
-    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_GROUP_SOURCE)?.setGeoJson(peaks(grouped))
-    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_NAME_SOURCE)?.setGeoJson(peaks(content.peaks.filter { it.isPicked }))
+    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_SOURCE)?.setGeoJson(picked(content.peaks))
     loadedStyle.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(markers(content.markers))
     for (friend in content.friends) {
       val picture = FriendPins.picture(friend.name)
@@ -336,6 +357,13 @@ fun TrackMap(
       }
     }
     loadedStyle.getSourceAs<GeoJsonSource>(FRIEND_SOURCE)?.setGeoJson(friends(content.friends))
+  }
+
+  LaunchedEffect(style, content.peaks) {
+    val loadedStyle = style ?: return@LaunchedEffect
+    val peaks = content.peaks ?: return@LaunchedEffect
+    val json = withContext(Dispatchers.Default) { peaks.toGeoJson() }
+    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_GROUP_SOURCE)?.setGeoJson(json)
   }
 
   val squareTimes = squareTimes(content.squares, zoomStep)
@@ -419,7 +447,7 @@ fun TrackMap(
           }
           currentOnPeak?.let { tell ->
             // A reached peak may hide below a group that is seen from afar, so the group goes first.
-            val group = hits(PEAK_TAP_DP, "peak-counts").firstOrNull()
+            val group = hits(PEAK_TAP_DP, "reached-groups", "peak-groups").firstOrNull()
             val middle = group?.geometry() as? Point
             val source = loadedMap.style?.getSourceAs<GeoJsonSource>(PEAK_GROUP_SOURCE)
             if (middle != null && source != null) {
@@ -560,7 +588,7 @@ private fun drifts(drifts: List<Drift>) =
     )
 
 private const val PEAKS = "peaks-"
-private val PEAK_LAYERS = arrayOf("peaks", "far-peaks", "peak-names")
+private val PEAK_LAYERS = arrayOf("picked-peak", "reached-peaks", "peaks")
 
 private fun peakPicture(isReached: Boolean) = if (isReached) "peak-reached" else "peak-unreached"
 
@@ -571,22 +599,18 @@ private fun drawPeak(context: Context, isReached: Boolean): Bitmap {
   return context.getDrawable(icon)!!.toBitmap(size, size).also { it.density = (density * 160).toInt() }
 }
 
-private fun peaks(peaks: List<PeakPin>) =
-    FeatureCollection.fromFeatures(
-        peaks.map {
-          val size = if (it.isPicked) PICKED_PEAK_SIZE else PEAK_SIZE
-          Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
-            addStringProperty("id", it.index.toString())
-            addStringProperty("label", it.name)
-            addStringProperty("picture", peakPicture(it.isReached))
-            addStringProperty("color", (if (it.isReached) Kit.ink else Kit.inkMuted).css())
-            addNumberProperty("size", size)
-            addNumberProperty("opacity", if (it.isPicked) 1 else if (it.isReached) 0.85 else 0.6)
-            // The name begins 4 dp from the icon. The map counts in the size of the letters.
-            addProperty("offset", JsonArray().apply { add((PEAK_DP / 2 * size + 4) / PEAK_NAME_SP); add(0) })
-          }
-        },
-    )
+private fun picked(peaks: PeakPins?): FeatureCollection {
+  val peak = peaks?.pickedPeak ?: return FeatureCollection.fromFeatures(emptyList())
+  val isReached = peaks.isReached(peaks.picked!!)
+  val feature =
+      Feature.fromGeometry(Point.fromLngLat(peak.longitude, peak.latitude)).apply {
+        addStringProperty("id", peaks.picked.toString())
+        addStringProperty("label", peak.name)
+        addStringProperty("picture", peakPicture(isReached))
+        addStringProperty("color", (if (isReached) Kit.ink else Kit.inkMuted).css())
+      }
+  return FeatureCollection.fromFeatures(listOf(feature))
+}
 
 private const val PEAK_NAME_SP = 11f
 
@@ -767,45 +791,65 @@ private fun driftLayer(): HeatmapLayer {
 }
 
 private fun Style.addPeakLayers() {
+  val isReached = gt(get("reached"), literal(0))
   addSource(
       GeoJsonSource(
           PEAK_GROUP_SOURCE,
-          GeoJsonOptions().withCluster(true).withClusterRadius(PEAK_GROUP_DP).withClusterMaxZoom(PEAK_ZOOM - 1),
+          GeoJsonOptions()
+              .withCluster(true)
+              .withClusterRadius(PEAK_GROUP_DP)
+              .withClusterMaxZoom(PEAK_ZOOM - 1)
+              .withClusterProperty("reached", sum(accumulated(), get("reached")), get("reached")),
       ),
+  )
+  fun groups(id: String) =
+      SymbolLayer(id, PEAK_GROUP_SOURCE)
+          .withProperties(
+              iconImage(
+                  concat(
+                      literal(PEAKS),
+                      Expression.toString(get("reached")),
+                      literal("/"),
+                      Expression.toString(get("point_count")),
+                  ),
+              ),
+              iconAllowOverlap(true),
+          )
+  fun singles(id: String, picture: String, opacity: Float) =
+      SymbolLayer(id, PEAK_GROUP_SOURCE)
+          .withProperties(
+              iconImage(picture),
+              // Smaller when seen from afar.
+              iconSize(
+                  step(zoom(), literal(PEAK_SIZE * FAR_PEAK_SHARE), stop(PEAK_ZOOM, literal(PEAK_SIZE))),
+              ),
+              iconOpacity(opacity),
+              iconAllowOverlap(true),
+          )
+  // The reached ones last, so that they lie on top.
+  addLayer(
+      groups("peak-groups")
+          .withFilter(all(has("point_count"), not(isReached)))
+          .withProperties(iconOpacity(0.7f))
+          .apply { minZoom = UNREACHED_ZOOM },
+  )
+  addLayer(
+      singles("peaks", peakPicture(isReached = false), opacity = 0.6f)
+          .withFilter(all(not(has("point_count")), not(isReached)))
+          .apply { minZoom = UNREACHED_ZOOM },
+  )
+  addLayer(groups("reached-groups").withFilter(all(has("point_count"), isReached)))
+  addLayer(
+      singles("reached-peaks", peakPicture(isReached = true), opacity = 0.85f)
+          .withFilter(all(not(has("point_count")), isReached)),
   )
   addSource(GeoJsonSource(PEAK_SOURCE))
   addLayer(
-      SymbolLayer("peak-counts", PEAK_GROUP_SOURCE)
-          .withFilter(has("point_count"))
+      SymbolLayer("picked-peak", PEAK_SOURCE)
           .withProperties(
-              iconImage(concat(literal(PEAKS), Expression.toString(get("point_count")))),
+              iconImage(get("picture")),
+              iconSize(PICKED_PEAK_SIZE),
               iconAllowOverlap(true),
-          ),
-  )
-  // The reached ones last, so that they lie on top.
-  for ((layer, source) in listOf("far-peaks" to PEAK_GROUP_SOURCE, "peaks" to PEAK_SOURCE)) {
-    addLayer(
-        SymbolLayer(layer, source)
-            .withFilter(has("picture"))
-            .withProperties(
-                iconImage(get("picture")),
-                iconSize(
-                    step(
-                        zoom(),
-                        product(get("size"), literal(FAR_PEAK_SHARE)),
-                        stop(PEAK_ZOOM, get("size")),
-                    ),
-                ),
-                iconOpacity(get("opacity")),
-                iconAllowOverlap(true),
-            ),
-    )
-  }
-  // Only a peak that was picked has its name here. The others tell theirs when they are tapped.
-  addSource(GeoJsonSource(PEAK_NAME_SOURCE))
-  addLayer(
-      SymbolLayer("peak-names", PEAK_NAME_SOURCE)
-          .withProperties(
               textField(get("label")),
               textFont(arrayOf("Noto Sans Bold")),
               textSize(PEAK_NAME_SP),
@@ -813,7 +857,9 @@ private fun Style.addPeakLayers() {
               textHaloColor(Kit.surfaceRaised.toArgb()),
               textHaloWidth(1.5f),
               textAnchor(Property.TEXT_ANCHOR_LEFT),
-              textOffset(get("offset")),
+              // The name begins 4 dp from the icon. The map counts in the size of the letters.
+              textOffset(arrayOf((PEAK_DP / 2 * PICKED_PEAK_SIZE + 4) / PEAK_NAME_SP, 0f)),
+              textOptional(true),
           ),
   )
 }

@@ -136,23 +136,26 @@ fun MapScreen(
 
   var period by remember { mutableStateOf(Period.Today) }
   var summary by remember { mutableStateOf<Summary?>(null) }
-  LaunchedEffect(history.points, history.isRead, period) {
-    if (!history.isRead) return@LaunchedEffect
-    summary =
-        withContext(Dispatchers.Default) {
-          val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
-          Tracks.summarize(history.points, period.startMillis(), now)
-        }
+  LaunchedEffect(history, period) {
+    history.eachPoints { points ->
+      summary =
+          withContext(Dispatchers.Default) {
+            val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
+            Tracks.summarize(points, period.startMillis(), now)
+          }
+    }
   }
   val hotspots by
-      produceState<Hotspots?>(null, history.points, history.isRead, history.geo, history.zones, period, showsHotspots) {
+      produceState<Hotspots?>(null, history, history.geo, history.zones, period, showsHotspots) {
         val geo = history.geo
-        if (!showsHotspots || !history.isRead || geo == null) return@produceState
-        value =
-            withContext(Dispatchers.Default) {
-              val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
-              Hotspots.of(history.points, geo, now, from = period.startMillis(), zones = history.zones.orEmpty())
-            }
+        if (!showsHotspots || geo == null) return@produceState
+        history.eachPoints { points ->
+          value =
+              withContext(Dispatchers.Default) {
+                val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
+                Hotspots.of(points, geo, now, from = period.startMillis(), zones = history.zones.orEmpty())
+              }
+        }
       }
   val insights = history.insights
   val ofHistory =
@@ -162,9 +165,10 @@ fun MapScreen(
       }
   val here = rememberHere(history, access)
   val peakPins =
-      remember(history.geo, insights, here, peak) {
+      remember(history.geo, insights, peak) {
         val geo = history.geo
-        if (geo == null || insights == null) emptyList() else peakPins(geo, insights, here, peak)
+        if (geo == null || insights == null) null
+        else PeakPins(geo.peaks, insights.peaks.keys, geo.peaks.indexOf(peak).takeIf { it >= 0 })
       }
   val content =
       remember(ofHistory, friendPins, peakPins, focus, history.zones, peak) {
@@ -266,6 +270,7 @@ fun MapScreen(
           geo,
           insights,
           index,
+          isListed = index in listedPeaks(geo, insights, here),
           access,
           onHike = {
             tappedPeak = null
@@ -441,7 +446,13 @@ private fun BarNote(text: Int) =
 private fun Distances(summary: Summary?) {
   val recording by Recorder.recording.collectAsStateWithLifecycle()
   if (summary == null || summary.legs.isEmpty()) {
-    BarNote(if (recording) R.string.recording_first else R.string.nothing_yet)
+    BarNote(
+        when {
+          summary == null -> R.string.working
+          recording -> R.string.recording_first
+          else -> R.string.nothing_yet
+        },
+    )
     return
   }
   // Below each other where large letters leave no room for both.

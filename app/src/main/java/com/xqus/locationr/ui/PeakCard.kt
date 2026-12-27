@@ -42,6 +42,8 @@ internal fun PeakCard(
     geo: Geo,
     insights: Insights,
     index: Int,
+    /** False for a peak that the page of the peaks does not have. */
+    isListed: Boolean,
     access: LocationAccess,
     /** Gets the day when the peak was first reached. */
     onHike: (LocalDate) -> Unit,
@@ -71,7 +73,7 @@ internal fun PeakCard(
         }
       }
     }
-    PrimaryButton(stringResource(R.string.open_in_peaks), onPeaks, Modifier.fillMaxWidth())
+    if (isListed) PrimaryButton(stringResource(R.string.open_in_peaks), onPeaks, Modifier.fillMaxWidth())
   }
 }
 
