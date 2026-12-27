@@ -1,0 +1,26 @@
+services:
+  relay:
+    image: ghcr.io/xqus/locationr-relay:latest
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    environment:
+      # Take the caller's address from the reverse proxy. Use false if there is no proxy in front.
+      TRUST_PROXY: "true"
+    ports:
+      # Reachable only from this machine. The reverse proxy adds HTTPS, which the app requires.
+      - "127.0.0.1:8080:8080"
+
+  # Only for a server without a reverse proxy: docker compose --profile https up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${RELAY_DOMAIN:-localhost} --to relay:8080
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+
+volumes:
+  caddy:

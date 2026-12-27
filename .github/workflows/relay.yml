@@ -1,0 +1,82 @@
+name: Relay
+
+on:
+  push:
+    branches: [main]
+    paths: ["relay/**", ".github/workflows/relay.yml"]
+  pull_request:
+    paths: ["relay/**", ".github/workflows/relay.yml"]
+  # For a new image with the newest Go, when the relay itself has not changed.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-${{ github.ref }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: relay/go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Try the image
+        run: |
+          docker build --pull -t relay .
+          docker run -d --name relay --read-only --cap-drop ALL -p 8080:8080 relay
+          url=http://127.0.0.1:8080
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 $url/health
+          mailbox=$(head -c 32 /dev/urandom | basenc --base64url | tr -d '=')
+          head -c 145 /dev/urandom > sent
+          curl -fsS -X PUT -H "Mailbox: $mailbox" -H 'Expires-In: 60' --data-binary @sent $url/v1/box
+          curl -fsS -H "Mailbox: $mailbox" $url/v1/box | cmp - sent
+          docker exec relay /relay health
+
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/locationr-relay
+          tags: |
+            type=raw,value=latest
+            type=sha
+          labels: |
+            org.opencontainers.image.title=Locationr relay
+            org.opencontainers.image.description=Passes encrypted positions between friends who use Locationr
+          annotations: |
+            org.opencontainers.image.description=Passes encrypted positions between friends who use Locationr
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: index
+      # Go builds for both by itself, so no emulator is needed.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: relay
+          platforms: linux/amd64,linux/arm64
+          pull: true
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}

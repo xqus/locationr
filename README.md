@@ -19,6 +19,9 @@ of the source. Every update must be signed with the same key, and `versionCode` 
 - `app`: lock, encrypted storage, map and screens. `geo` holds the place data, `track` works out
   stays, coverage, summits and hotspots from the stored positions, `scan` reads QR codes with ZXing,
   `share` draws the share cards, and `live` shares the current position with friends.
+- `relay`: the small server that passes on encrypted positions, written in Go. Its
+  [README](relay/README.md) says how to run it, and [PROTOCOL.md](relay/PROTOCOL.md) what the phones
+  and the relay say to each other.
 
 A debug build has `DemoReceiver`, which fills the vault with made-up trips. It is not in the release.
 
