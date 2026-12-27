@@ -1,0 +1,84 @@
+# Publishes site/ and the F-Droid repository on GitHub Pages:
+#   https://xqus.github.io/locationr/             site/
+#   https://xqus.github.io/locationr/fdroid/repo  the APKs from the GitHub releases
+name: Website and F-Droid repository
+
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+  push:
+    branches: [main]
+    paths: [site/**, fdroid/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Pages accepts only what is built from main, and a release runs on its tag. So start again there.
+  from-release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: pages-build
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.key.outputs.ready }}
+    steps:
+      - id: key
+        run: |
+          if [ -n "$KEY" ]; then echo ready=true >> "$GITHUB_OUTPUT"
+          else echo "::notice::Nothing is published until the secret FDROID_REPO_KEY is set."; fi
+        env:
+          KEY: ${{ secrets.FDROID_REPO_KEY }}
+      - if: steps.key.outputs.ready
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.key.outputs.ready
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - if: steps.key.outputs.ready
+        run: pip install --require-hashes -r fdroid/requirements.txt
+      - if: steps.key.outputs.ready
+        run: fdroid/build.sh
+        env:
+          FDROID_REPO_KEY: ${{ secrets.FDROID_REPO_KEY }}
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.key.outputs.ready
+        run: |
+          mkdir -p public/fdroid
+          cp -r site/. public/
+          cp -r fdroid/repo public/fdroid/repo
+          rm -r public/fdroid/repo/status
+      - if: steps.key.outputs.ready
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.ready
+    runs-on: ubuntu-24.04
+    concurrency: pages-deploy
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

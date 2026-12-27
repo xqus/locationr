@@ -1,0 +1,14 @@
+# Settings for Locationr's own F-Droid repository. .github/workflows/pages.yml builds it.
+# The key and its password come from the secret FDROID_REPO_KEY and are never stored here.
+repo_url: https://xqus.github.io/locationr/fdroid/repo
+repo_name: Locationr
+repo_description: >-
+  Locationr, a private location history for Android. The apps here are the same files as in the
+  releases on https://github.com/xqus/locationr.
+repo_icon: icon.png
+archive_older: 0
+make_current_version_link: false
+repo_keyalias: fdroidrepo
+keystore: keystore.p12
+keystorepass: {env: FDROID_KEY_PASSWORD}
+keypass: {env: FDROID_KEY_PASSWORD}

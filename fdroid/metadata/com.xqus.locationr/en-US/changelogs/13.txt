@@ -1,0 +1,4 @@
+• Friends are now added with a request that the other person approves, and removing a friend ends it on both phones
+• Stronger encryption for live sharing, with a new key for each message
+• Compare fingerprints to check that nobody is in between
+• The circle for a stay now sits where the phone lay

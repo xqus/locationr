@@ -12,6 +12,15 @@ Needs JDK 17 or later and the Android SDK (platform 37), with `ANDROID_HOME` set
 Set `LOCATIONR_SIGNING` to the path of `signing.properties` to sign the release. The key is not part
 of the source. Every update must be signed with the same key, and `versionCode` must go up.
 
+## Releases and the F-Droid repository
+
+Locationr has its own F-Droid repository, https://xqus.github.io/locationr/fdroid/repo. To release a
+version, publish a GitHub release with the signed APK attached, and add what is new in
+`fdroid/metadata/com.xqus.locationr/en-US/changelogs/<versionCode>.txt`. `.github/workflows/pages.yml`
+then builds the repository from all releases and publishes it with the website in `site/`. APKs that
+are not signed with Locationr's key are refused. The repository has a signing key of its own, in the
+secret `FDROID_REPO_KEY`.
+
 ## Modules
 
 - `recorder`: the OwnTracks foreground service, location client and filters, changed for Locationr.

@@ -1,0 +1,34 @@
+Locationr remembers where you have been, and keeps it on your phone. Your history is encrypted, locked behind your fingerprint, face or PIN, and needs no account.
+
+See your travels
+• Your routes on a map, for today, the last 7 days or all time
+• A world map that fills in as you visit new countries
+• Hotspots that show where you spend your time
+• A timeline by day, month and year, with the places you stopped
+
+See how much you have covered
+• Countries of the world, regions of a country and squares of a city
+• Fylker, kommuner and mountain summits in Norway, with the peaks nearest to you
+
+Record your way
+• Everyday mode records about once a minute while you move
+• Hike mode records every 5 seconds and uses more battery
+• Pause whenever you like
+
+Share only what you choose
+• Make a picture of your travels to share
+• Name the places that matter to you as zones, and keep private ones off your pictures
+• Let friends see where you are now, for an hour, for four hours, until midnight or until you stop. Your position is encrypted so that only they can read it. This needs a relay, a small server that you or a friend runs.
+
+Scan orienteering posts
+• Scan the QR code on a Stolpejakten post to save it in your history. Locationr is not connected to Stolpejakten, and scans do not count in their app.
+
+Background location
+Locationr collects location data to build your travel history, routes, visited places and coverage, and to share your live position with friends you pick, even when the app is closed or not in use. You choose whether to allow this, and you can pause it at any time. Your history stays on your phone. Your live position leaves it only while you share it.
+
+Good to know
+• There is no backup yet. Your history is lost if you uninstall the app or remove the phone's screen lock.
+• The map needs internet and comes from OpenFreeMap, which can see which area you look at. You can pick another map server. Recording works without internet.
+• Mountains cover Norway only, for now.
+
+No ads and no analytics. Locationr is open source, and its recorder is based on OwnTracks: https://github.com/xqus/locationr

@@ -1,0 +1,10 @@
+Categories:
+  - Navigation
+License: MIT
+AuthorName: Audun Larsen
+SourceCode: https://github.com/xqus/locationr
+IssueTracker: https://github.com/xqus/locationr/issues
+Changelog: https://github.com/xqus/locationr/releases
+
+# Only APKs signed with Locationr's own key are let in.
+AllowedAPKSigningKeys: 1f8e832eb004dad9b9df1e4366253cbbdc4f3099f5909d415770ad22af214ec4
