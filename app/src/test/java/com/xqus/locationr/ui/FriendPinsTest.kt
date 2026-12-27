@@ -1,5 +1,6 @@
 package com.xqus.locationr.ui
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,8 +10,10 @@ class FriendPinsTest {
   fun `the color follows the name`() {
     assertEquals(friendColor("Kari"), friendColor(" kari "))
     // Fixed, so that a friend keeps the color in the next version too.
-    assertEquals(Kit.trail, friendColor("Kari"))
-    assertTrue(('a'..'z').map { friendColor("$it") }.toSet().size == 8)
+    assertEquals(Color(0xFF6B2437), friendColor("Kari"))
+    val colors = ('a'..'z').map { friendColor("$it") }.toSet()
+    assertEquals(8, colors.size)
+    assertTrue(colors.none { it == Kit.trail || it == Kit.voyage })
   }
 
   @Test

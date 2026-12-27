@@ -24,15 +24,15 @@ data class FriendPin(
 /** A phone that lies still can take 25 minutes from one message to the next. */
 internal const val OLD_MILLIS = 30 * 60_000L
 
-/** White letters can be read on all of these. */
+/** White letters can be read on all of these, and none is the color of a route. */
 private val friendColors =
     listOf(
         Kit.lake,
         Color(0xFF7B3F8C),
         Color(0xFFA8325E),
-        Kit.voyage,
+        Color(0xFF4B5563),
         Color(0xFF5F6B1E),
-        Kit.trail,
+        Color(0xFF6B2437),
         Color(0xFF3F4FA3),
         Color(0xFF7A4A1E),
     )

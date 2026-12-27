@@ -107,6 +107,7 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.PropertyFactory.symbolSortKey
 import org.maplibre.android.style.layers.PropertyFactory.textAnchor
 import org.maplibre.android.style.layers.PropertyFactory.textColor
 import org.maplibre.android.style.layers.PropertyFactory.textField
@@ -133,6 +134,9 @@ private const val PEAK_SOURCE = "peaks"
 
 /** The peaks that are grouped when they are close together. */
 private const val PEAK_GROUP_SOURCE = "peak-groups"
+
+/** On their own, because nothing of a source is drawn before the letters for it are there. */
+private const val PEAK_NAME_SOURCE = "peak-names"
 private const val MARKER_SOURCE = "markers"
 private const val FRIEND_SOURCE = "friends"
 private const val ZONE_SOURCE = "zones"
@@ -319,6 +323,7 @@ fun TrackMap(
     }
     loadedStyle.getSourceAs<GeoJsonSource>(PEAK_SOURCE)?.setGeoJson(peaks(single))
     loadedStyle.getSourceAs<GeoJsonSource>(PEAK_GROUP_SOURCE)?.setGeoJson(peaks(grouped))
+    loadedStyle.getSourceAs<GeoJsonSource>(PEAK_NAME_SOURCE)?.setGeoJson(peaks(content.peaks))
     loadedStyle.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(markers(content.markers))
     for (friend in content.friends) {
       val picture = FriendPins.picture(friend.name)
@@ -404,10 +409,7 @@ fun TrackMap(
             }
           }
           currentOnPeak?.let { tell ->
-            next(hits(PEAK_TAP_DP, *PEAK_LAYERS))?.let {
-              tell(it.toInt())
-              return@OnMapClickListener true
-            }
+            // A reached peak may hide below a group that is seen from afar, so the group goes first.
             val group = hits(PEAK_TAP_DP, "peak-counts").firstOrNull()
             val middle = group?.geometry() as? Point
             val source = loadedMap.style?.getSourceAs<GeoJsonSource>(PEAK_GROUP_SOURCE)
@@ -417,6 +419,10 @@ fun TrackMap(
               loadedMap.animateCamera(
                   CameraUpdateFactory.newLatLngZoom(LatLng(middle.latitude(), middle.longitude()), zoom),
               )
+              return@OnMapClickListener true
+            }
+            next(hits(PEAK_TAP_DP, *PEAK_LAYERS))?.let {
+              tell(it.toInt())
               return@OnMapClickListener true
             }
           }
@@ -545,7 +551,7 @@ private fun drifts(drifts: List<Drift>) =
     )
 
 private const val PEAKS = "peaks-"
-private val PEAK_LAYERS = arrayOf("peaks", "peak-names", "far-peaks", "far-peak-names")
+private val PEAK_LAYERS = arrayOf("peaks", "far-peaks", "peak-names")
 
 private fun peakPicture(isReached: Boolean) = if (isReached) "peak-reached" else "peak-unreached"
 
@@ -566,6 +572,7 @@ private fun peaks(peaks: List<PeakPin>) =
             addStringProperty("picture", peakPicture(it.isReached))
             addStringProperty("color", (if (it.isReached) Kit.ink else Kit.inkMuted).css())
             addNumberProperty("size", size)
+            addNumberProperty("order", if (it.isPicked) 0 else if (it.isReached) 1 else 2)
             // The name begins 4 dp from the icon. The map counts in the size of the letters.
             addProperty("offset", JsonArray().apply { add((PEAK_DP / 2 * size + 4) / PEAK_NAME_SP); add(0) })
           }
@@ -761,10 +768,10 @@ private fun Style.addPeakLayers() {
               iconAllowOverlap(true),
           ),
   )
-  // The reached ones last, so that they lie on top and their names go first.
-  for ((prefix, source) in listOf("far-peak" to PEAK_GROUP_SOURCE, "peak" to PEAK_SOURCE)) {
+  // The reached ones last, so that they lie on top.
+  for ((layer, source) in listOf("far-peaks" to PEAK_GROUP_SOURCE, "peaks" to PEAK_SOURCE)) {
     addLayer(
-        SymbolLayer("${prefix}s", source)
+        SymbolLayer(layer, source)
             .withFilter(has("picture"))
             .withProperties(
                 iconImage(get("picture")),
@@ -778,20 +785,21 @@ private fun Style.addPeakLayers() {
                 iconAllowOverlap(true),
             ),
     )
-    addLayer(
-        SymbolLayer("$prefix-names", source)
-            .withFilter(has("picture"))
-            .withProperties(
-                textField(get("label")),
-                textFont(arrayOf("Noto Sans Bold")),
-                textSize(PEAK_NAME_SP),
-                textColor(get("color")),
-                textHaloColor(Kit.surfaceRaised.toArgb()),
-                textHaloWidth(1.5f),
-                textAnchor(Property.TEXT_ANCHOR_LEFT),
-                textOffset(get("offset")),
-            )
-            .apply { minZoom = PEAK_ZOOM.toFloat() },
-    )
   }
+  addSource(GeoJsonSource(PEAK_NAME_SOURCE))
+  addLayer(
+      SymbolLayer("peak-names", PEAK_NAME_SOURCE)
+          .withProperties(
+              textField(get("label")),
+              textFont(arrayOf("Noto Sans Bold")),
+              textSize(PEAK_NAME_SP),
+              textColor(get("color")),
+              textHaloColor(Kit.surfaceRaised.toArgb()),
+              textHaloWidth(1.5f),
+              textAnchor(Property.TEXT_ANCHOR_LEFT),
+              textOffset(get("offset")),
+              symbolSortKey(get("order")),
+          )
+          .apply { minZoom = PEAK_ZOOM.toFloat() },
+  )
 }
