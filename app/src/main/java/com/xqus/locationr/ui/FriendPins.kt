@@ -1,0 +1,75 @@
+package com.xqus.locationr.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.res.ResourcesCompat
+import com.xqus.locationr.R
+import java.util.Locale
+import kotlin.math.ceil
+
+/** A friend on the map. */
+data class FriendPin(val id: String, val name: String, val latitude: Double, val longitude: Double)
+
+/** White letters can be read on all of these. */
+private val friendColors =
+    listOf(
+        Kit.lake,
+        Color(0xFF7B3F8C),
+        Color(0xFFA8325E),
+        Kit.voyage,
+        Color(0xFF5F6B1E),
+        Kit.trail,
+        Color(0xFF3F4FA3),
+        Color(0xFF7A4A1E),
+    )
+
+/** The same for the same name, everywhere in the app and each time it starts. */
+internal fun friendColor(name: String): Color =
+    friendColors[name.trim().lowercase(Locale.ROOT).hashCode().mod(friendColors.size)]
+
+/** The first letter of the name. It may take two characters, as an emoji does. */
+internal fun initial(name: String): String {
+  val trimmed = name.trim()
+  if (trimmed.isEmpty()) return "?"
+  return trimmed.substring(0, trimmed.offsetByCodePoints(0, 1)).uppercase(Locale.ROOT)
+}
+
+/** Draws friends as pictures, because the server of the map style lacks the app's font. */
+internal class FriendPins(context: Context) {
+  private val density = context.resources.displayMetrics.density
+  private val paint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, R.font.figtree)
+        fontVariationSettings = "'wght' 600"
+        textAlign = Paint.Align.CENTER
+      }
+
+  fun draw(name: String): Bitmap {
+    val size = ceil(SIZE_DP * density).toInt()
+    val middle = size / 2f
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    paint.color = Kit.surfaceRaised.toArgb()
+    canvas.drawCircle(middle, middle, middle, paint)
+    paint.color = friendColor(name).toArgb()
+    canvas.drawCircle(middle, middle, middle - RING_DP * density, paint)
+    paint.color = Color.White.toArgb()
+    paint.textSize = LETTER_DP * density
+    canvas.drawText(initial(name), middle, middle - (paint.ascent() + paint.descent()) / 2, paint)
+    bitmap.density = (density * 160).toInt()
+    return bitmap
+  }
+
+  companion object {
+    private const val SIZE_DP = 36f
+    private const val RING_DP = 2.5f
+    private const val LETTER_DP = 17f
+
+    /** The picture is the same for all friends with this letter and color. */
+    fun picture(name: String) = "friend-${initial(name)}-${friendColor(name).toArgb()}"
+  }
+}

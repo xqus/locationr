@@ -76,7 +76,9 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.fillAntialias
 import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
+import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
+import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconOffset
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
@@ -106,6 +108,7 @@ private const val TRACK_SOURCE = "tracks"
 private const val SQUARE_SOURCE = "squares"
 private const val BUBBLE_SOURCE = "bubbles"
 private const val MARKER_SOURCE = "markers"
+private const val FRIEND_SOURCE = "friends"
 private const val ZONE_SOURCE = "zones"
 private const val ZONE_NAME_SOURCE = "zone-names"
 
@@ -131,6 +134,7 @@ data class MapContent(
     /** The stays. The [legs] end at their edges. */
     val bubbles: List<Bubble> = emptyList(),
     val markers: List<Marker> = emptyList(),
+    val friends: List<FriendPin> = emptyList(),
     /** Latitudes and longitudes the first view should hold. */
     val fit: List<Pair<Double, Double>> = emptyList(),
 )
@@ -140,7 +144,6 @@ data class Marker(val latitude: Double, val longitude: Double, val kind: Kind, v
     Peak(Kit.summit),
     Stay(Kit.voyage),
     Post(Kit.trail),
-    Friend(Kit.lake),
   }
 }
 
@@ -255,6 +258,7 @@ fun TrackMap(
   AndroidView({ view }, modifier)
 
   val times = remember { BubbleTimes(context) }
+  val pins = remember { FriendPins(context) }
   LaunchedEffect(style, content) {
     val loadedStyle = style ?: return@LaunchedEffect
     loadedStyle.getSourceAs<GeoJsonSource>(ZONE_SOURCE)?.setGeoJson(circles(content.zones))
@@ -265,6 +269,11 @@ fun TrackMap(
     }
     loadedStyle.getSourceAs<GeoJsonSource>(BUBBLE_SOURCE)?.setGeoJson(bubbles(content.bubbles))
     loadedStyle.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(markers(content.markers))
+    for (friend in content.friends) {
+      val picture = FriendPins.picture(friend.name)
+      if (loadedStyle.getImage(picture) == null) loadedStyle.addImage(picture, pins.draw(friend.name))
+    }
+    loadedStyle.getSourceAs<GeoJsonSource>(FRIEND_SOURCE)?.setGeoJson(friends(content.friends))
   }
 
   val squareTimes = squareTimes(content.squares, zoomStep)
@@ -463,6 +472,15 @@ private fun markers(markers: List<Marker>) =
         },
     )
 
+private fun friends(friends: List<FriendPin>) =
+    FeatureCollection.fromFeatures(
+        friends.map {
+          Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude), null, it.id).apply {
+            addStringProperty("picture", FriendPins.picture(it.name))
+          }
+        },
+    )
+
 private fun Color.css() = String.format(Locale.ROOT, "#%06X", toArgb() and 0xFFFFFF)
 
 private fun Style.addHistoryLayers() {
@@ -578,5 +596,11 @@ private fun Style.addHistoryLayers() {
               textOffset(arrayOf(0f, -0.8f)),
               textOptional(true),
           ),
+  )
+  addSource(GeoJsonSource(FRIEND_SOURCE))
+  // Always shown, also where names or other friends are in the way.
+  addLayer(
+      SymbolLayer("friends", FRIEND_SOURCE)
+          .withProperties(iconImage(get("picture")), iconAllowOverlap(true), iconIgnorePlacement(true)),
   )
 }

@@ -317,7 +317,7 @@ private fun AskedRow(friend: Friend, onOpen: () -> Unit, onCancel: () -> Unit) =
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-      Avatar(friend.name, Kit.voyageSoft)
+      Avatar(friend.name)
       Column(Modifier.weight(1f)) {
         Text(friend.name, style = Kit.rowTitle)
         Text(stringResource(R.string.asked, day(friend.since)), style = Kit.caption)
@@ -334,7 +334,7 @@ private fun FriendRow(friend: Friend, share: Share?, theirs: String, onOpen: () 
           Arrangement.spacedBy(12.dp),
           Alignment.CenterVertically,
       ) {
-        Avatar(friend.name, Kit.voyageSoft)
+        Avatar(friend.name)
         Column(Modifier.weight(1f)) {
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(friend.name, Modifier.weight(1f, fill = false), style = Kit.rowTitle)

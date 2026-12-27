@@ -49,9 +49,9 @@ internal fun day(time: Long): String =
     else "${Format.date(time)}, ${Format.time(time)}"
 
 @Composable
-internal fun Avatar(name: String, color: Color, size: Int = 40) =
-    Box(Modifier.size(size.dp).clip(CircleShape).background(color), Alignment.Center) {
-      Text(name.take(1).uppercase(), Modifier.clearAndSetSemantics {}, style = Kit.rowTitle)
+internal fun Avatar(name: String, size: Int = 40) =
+    Box(Modifier.size(size.dp).clip(CircleShape).background(friendColor(name)), Alignment.Center) {
+      Text(initial(name), Modifier.clearAndSetSemantics {}, Color.White, style = Kit.rowTitle)
     }
 
 /** 12 groups of 5 digits, which are the same on both phones. */
@@ -98,7 +98,7 @@ internal fun AskPage(friends: Friends, invite: Invite, onBack: () -> Unit, onDon
           NameField(name, stringResource(R.string.friends_name)) { name = it }
         } else {
           Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(name, Kit.voyageSoft, 48)
+            Avatar(name, 48)
             Column {
               Text(name, style = Kit.rowTitle)
               Text(stringResource(R.string.from_the_code), style = Kit.caption)
@@ -186,7 +186,7 @@ internal fun RequestCard(friends: Friends, incoming: Incoming, onOpen: () -> Uni
       Arrangement.spacedBy(12.dp),
       Alignment.CenterVertically,
   ) {
-    Avatar(name, Kit.summitSoft)
+    Avatar(name)
     Column {
       Text(name, style = Kit.rowTitle)
       Text(stringResource(R.string.asked, day(incoming.receivedAt)), style = Kit.caption)
@@ -255,7 +255,7 @@ internal fun RequestPage(
         when (answer) {
           Answer.Open -> {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-              Avatar(name, Kit.summitSoft, 48)
+              Avatar(name, 48)
               Column {
                 Text(stringResource(R.string.wants_to_be_friend, name), style = Kit.rowTitle)
                 Text(stringResource(R.string.asked, day(incoming.receivedAt)), style = Kit.caption)

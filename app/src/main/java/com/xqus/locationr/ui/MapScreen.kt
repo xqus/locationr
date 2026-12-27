@@ -102,7 +102,7 @@ fun MapScreen(
   var confirmDelete by remember { mutableStateOf(false) }
 
   FetchWhileVisible(friends)
-  val friendMarkers = friendMarkers(friends)
+  val friendPins = friendPins(friends)
 
   var period by remember { mutableStateOf(Period.Today) }
   var summary by remember { mutableStateOf<Summary?>(null) }
@@ -131,12 +131,13 @@ fun MapScreen(
         else routes(summary ?: Summary.Empty, history)
       }
   val content =
-      remember(ofHistory, friendMarkers, focus, history.zones, peak) {
+      remember(ofHistory, friendPins, focus, history.zones, peak) {
         val picked = focus?.first
         val peakMarker = peak?.let { Marker(it.latitude, it.longitude, Marker.Kind.Peak, it.name) }
         ofHistory.copy(
             zones = history.zones.orEmpty(),
-            markers = ofHistory.markers - setOfNotNull(peakMarker) + friendMarkers + listOfNotNull(peakMarker),
+            markers = ofHistory.markers - setOfNotNull(peakMarker) + listOfNotNull(peakMarker),
+            friends = friendPins,
             fit =
                 when {
                   picked != null -> listOf(picked.latitude to picked.longitude)

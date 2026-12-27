@@ -333,12 +333,9 @@ private const val REQUEST_MILLIS = 5 * 60_000L
 
 private const val OFTEN_MILLIS = 5_000L
 
-@Composable
-fun friendMarkers(friends: Friends): List<Marker> =
+fun friendPins(friends: Friends): List<FriendPin> =
     friends.friends.mapNotNull { friend ->
-      friends.positionOf(friend)?.let {
-        Marker(it.latitude, it.longitude, Marker.Kind.Friend, "${friend.name}, ${age(it, friends.now)}")
-      }
+      friends.positionOf(friend)?.let { FriendPin(friend.id, friend.name, it.latitude, it.longitude) }
     }
 
 /** How long ago the friend was known to be there. */
