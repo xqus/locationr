@@ -1,0 +1,3 @@
+• New recording modes: Significant saves battery and records every 500 m, Manual records only when you tap Record now
+• Move replaces Hike and records every 10 seconds
+• Everyday and Significant record more often when you go fast, and friends see you move more often
