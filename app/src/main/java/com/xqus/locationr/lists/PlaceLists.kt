@@ -1,6 +1,7 @@
 package com.xqus.locationr.lists
 
 import android.content.Context
+import com.xqus.locationr.BuildConfig
 import com.xqus.locationr.geo.PlaceList
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -88,6 +89,10 @@ class PlaceLists(context: Context) {
   private fun ids(key: String): Set<String> = prefs.getStringSet(key, null).orEmpty().toSet()
 
   private fun read() {
+    if (prefs.getInt(VERSION, 0) != BuildConfig.VERSION_CODE) {
+      // Someone who has just updated the app looks for the new lists, also if they looked earlier today.
+      prefs.edit().putInt(VERSION, BuildConfig.VERSION_CODE).remove(CHECKED).apply()
+    }
     val off = ids(OFF)
     mineFlow.value =
         ids(ADDED).mapNotNull { id ->
@@ -156,6 +161,7 @@ class PlaceLists(context: Context) {
     private const val OFF = "off"
     private const val ADDED = "added"
     private const val CHECKED = "checked"
+    private const val VERSION = "version"
     private const val DAY = 24 * 60 * 60_000L
     private const val TIMEOUT_MILLIS = 15_000
     private const val MAX_INDEX_BYTES = 8_000_000
