@@ -111,7 +111,7 @@ fun rememberHistory(vault: Vault): History {
           if (points == null) return@collect
           val insights =
               withContext(Dispatchers.Default) {
-                Insights.of(points, geo, now = System.currentTimeMillis().takeIf { Recorder.recording.value })
+                Insights.of(points, geo, now = System.currentTimeMillis().takeIf { Recorder.isFollowing })
               }
           // Before the new guesses are shown, or the old zones would lie beside them.
           if (!settings.hasMovedZones) {
@@ -137,7 +137,7 @@ fun rememberHistory(vault: Vault): History {
     history.eachPoints { points ->
       history.visits =
           withContext(Dispatchers.Default) {
-            Visits.of(points, pois, now = System.currentTimeMillis().takeIf { Recorder.recording.value })
+            Visits.of(points, pois, now = System.currentTimeMillis().takeIf { Recorder.isFollowing })
           }
       delay(30_000)
     }

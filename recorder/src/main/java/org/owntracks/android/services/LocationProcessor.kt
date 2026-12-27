@@ -10,6 +10,8 @@ data class Fix(
     val longitude: Double,
     val accuracyMeters: Float,
     val provider: String?,
+    /** Null if the phone did not measure it. */
+    val speedKmh: Double? = null,
 )
 
 internal fun impliedSpeedKmh(distanceMeters: Double, timeDeltaMillis: Long): Double =
@@ -40,12 +42,18 @@ class LocationProcessor(private val distanceMeters: (Fix, Fix) -> Float) {
   /** A fix that was too far from [last] to be true, unless [last] was the wrong one. */
   private var suspect: Fix? = null
 
-  fun process(fix: Fix, mode: MonitoringMode, startsNewTrack: Boolean): Verdict {
+  /** @param displacementMeters how far from the last recorded position it must be */
+  fun process(
+      fix: Fix,
+      mode: MonitoringMode,
+      startsNewTrack: Boolean,
+      displacementMeters: Float = mode.displacementMeters,
+  ): Verdict {
     if (startsNewTrack) {
       last = null
       suspect = null
     }
-    val verdict = judge(fix, mode)
+    val verdict = judge(fix, mode, displacementMeters)
     if (verdict != Verdict.Drop) {
       last = fix
       suspect = null
@@ -53,7 +61,7 @@ class LocationProcessor(private val distanceMeters: (Fix, Fix) -> Float) {
     return if (verdict == Verdict.Record && startsNewTrack) Verdict.RecordAsNewTrack else verdict
   }
 
-  private fun judge(fix: Fix, mode: MonitoringMode): Verdict {
+  private fun judge(fix: Fix, mode: MonitoringMode, displacementMeters: Float): Verdict {
     if (fix.accuracyMeters > IGNORE_INACCURATE_METERS) return Verdict.Drop
     val last = last ?: return Verdict.Record
     val delta = fix.timeMillis - last.timeMillis
@@ -81,10 +89,10 @@ class LocationProcessor(private val distanceMeters: (Fix, Fix) -> Float) {
     // Movement smaller than the uncertainty of the fix is most likely a phone lying still.
     val noise =
         when (mode) {
-          MonitoringMode.Significant -> fix.accuracyMeters
           MonitoringMode.Move -> fix.accuracyMeters / 2
+          else -> fix.accuracyMeters
         }
-    return if (distance >= maxOf(noise, mode.displacementMeters)) Verdict.Record else Verdict.Drop
+    return if (distance >= maxOf(noise, displacementMeters)) Verdict.Record else Verdict.Drop
   }
 
   private fun isPlausible(from: Fix, to: Fix): Boolean {

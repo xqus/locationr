@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -38,8 +40,15 @@ import org.owntracks.android.services.MonitoringMode
 import org.owntracks.android.services.Recorder
 
 private enum class Mode(val icon: Int, val title: Int, val hint: Int, val monitoring: MonitoringMode?) {
-  Everyday(R.drawable.ic_mode_everyday, R.string.mode_everyday, R.string.mode_everyday_hint, MonitoringMode.Significant),
-  Hike(R.drawable.ic_mode_hike, R.string.mode_hike, R.string.mode_hike_hint, MonitoringMode.Move),
+  Move(R.drawable.ic_mode_move, R.string.mode_move, R.string.mode_move_hint, MonitoringMode.Move),
+  Everyday(R.drawable.ic_mode_everyday, R.string.mode_everyday, R.string.mode_everyday_hint, MonitoringMode.Everyday),
+  Significant(
+      R.drawable.ic_mode_significant,
+      R.string.mode_significant,
+      R.string.mode_significant_hint,
+      MonitoringMode.Significant,
+  ),
+  Manual(R.drawable.ic_mode_manual, R.string.mode_manual, R.string.mode_manual_hint, MonitoringMode.Manual),
   Paused(R.drawable.ic_mode_paused, R.string.mode_paused, R.string.mode_paused_hint, null),
 }
 
@@ -63,8 +72,17 @@ fun ModeButton(access: LocationAccess) {
       sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
       containerColor = Kit.surfaceRaised,
   ) {
-    Column(Modifier.padding(bottom = 16.dp).navigationBarsPadding().selectableGroup()) {
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp).navigationBarsPadding().selectableGroup(),
+    ) {
       Text(stringResource(R.string.mode_title), Modifier.padding(20.dp, 0.dp, 20.dp, 8.dp), style = Kit.title)
+      if (current == Mode.Manual) {
+        val onRecord = {
+          isOpen = false
+          access.use { Recorder.recordOnce() }
+        }
+        PrimaryButton(stringResource(R.string.record_now), onRecord, Modifier.fillMaxWidth().padding(20.dp, 0.dp, 20.dp, 8.dp))
+      }
       for (mode in Mode.entries) {
         val isSelected = mode == current
         Row(

@@ -350,9 +350,12 @@ answers 429 to more than that, and when it has no room for more.
 ## What the app does
 
 - Sends to a friend when the phone has moved 50 m (or the accuracy of the position, if that is larger)
-  since the last position sent to that friend, or when 15 minutes have passed. Never more than once a
-  minute. Android can delay the 15 minutes.
-- Leaves the 15 minute message out while it could not notice a movement, such as when location is off.
+  since the last position sent to that friend, or when 15 minutes have passed. In Significant mode the
+  app looks for a position only every 500 m, and 5 minutes after the last one, then every 14 minutes. Never more than once a
+  minute, or once every 10 seconds if it has moved 250 m or the user picked Move mode. Android can
+  delay the 15 minutes.
+- Leaves the 15 minute message out while it could not notice a movement, such as when location is off
+  or in Manual mode.
 - Sends the 15 minute messages that are due within 7 minutes of each other together.
 - After a failed request, waits 1, 2, 4, 8 and then 15 minutes, and at least 6 hours for what is not
   urgent, such as what is repeated once a day. New positions do not shorten the wait.

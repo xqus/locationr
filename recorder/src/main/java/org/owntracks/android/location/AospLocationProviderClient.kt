@@ -1,7 +1,8 @@
 package org.owntracks.android.location
 
 // Modified for Locationr, 2026: logging removed so positions never reach the system log; high
-// accuracy uses the fused provider when the phone has one.
+// accuracy uses the fused provider when the phone has one, also for a single location, which reports
+// an error if there is none.
 
 import android.content.Context
 import android.location.Location
@@ -50,14 +51,17 @@ class AospLocationProviderClient(val context: Context) : LocationProviderClient(
           ["android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"],
   )
   override fun singleHighAccuracyLocation(clientCallBack: LocationCallback, looper: Looper) {
+    val source = locationSourcesForPriority(LocatorPriority.HighAccuracy).firstOrNull()
+    if (source == null) return clientCallBack.onLocationError()
     locationManager?.run {
       LocationManagerCompat.getCurrentLocation(
           this,
-          LocationSources.GPS.name.lowercase(),
+          source.name.lowercase(),
           android.os.CancellationSignal(),
           ExecutorCompat.create(Handler(looper)),
       ) { location: Location? ->
-        location?.run { clientCallBack.onLocationResult(LocationResult(this)) }
+        if (location == null) clientCallBack.onLocationError()
+        else clientCallBack.onLocationResult(LocationResult(location))
       }
     }
   }

@@ -12,6 +12,8 @@ data class Fix(
     /** NaN if unknown. */
     val accuracyMeters: Float,
     val measuredAt: Long,
+    /** The user chose to be followed closely. */
+    val isClose: Boolean = false,
 )
 
 /** What a friend was last sent, and when. */
@@ -57,7 +59,7 @@ data class Share(
           sent == null -> if (newest == null) return null else 0
           isOnce -> return null
           hasNews -> 0
-          newest != null && hasMoved(sent.fix, newest) -> sent.at + LEAST_MILLIS
+          newest != null && hasMoved(sent.fix, newest) -> sent.at + leastMillis(sent.fix, newest)
           else -> max(sent.at, skippedAt) + REPEAT_MILLIS
         }
     return if (failures == 0) wanted else max(wanted, failedAt + pause(failures))
@@ -78,18 +80,27 @@ data class Share(
 
     /** A friend is sent a new position after this far, */
     const val LEAST_METERS = 50.0
-    /** but never more often than this, */
+    /** but not more often than this, */
     const val LEAST_MILLIS = 60_000L
+    /** unless it went this far, which is faster than on foot, */
+    const val FAR_METERS = 250.0
+    /** or is followed closely. Then this is the limit, as often as OwnTracks in its Move mode, */
+    const val CLOSE_MILLIS = 10_000L
     /** and after this long also if the phone lies still. */
     const val REPEAT_MILLIS = 15 * 60_000L
     /** Repeats that are due within this time are sent together. */
     const val JOIN_MILLIS = 7 * 60_000L
 
     /** Compared with what the friend has, and not with the last fix, so that slow movement adds up. */
-    internal fun hasMoved(from: Fix, to: Fix): Boolean {
+    internal fun hasMoved(from: Fix, to: Fix) = isAway(from, to, LEAST_METERS)
+
+    private fun isAway(from: Fix, to: Fix, meters: Double): Boolean {
       val noise = if (to.accuracyMeters.isNaN()) 0.0 else to.accuracyMeters.toDouble()
-      return distanceMeters(from.latitude, from.longitude, to.latitude, to.longitude) >= max(LEAST_METERS, noise)
+      return distanceMeters(from.latitude, from.longitude, to.latitude, to.longitude) >= max(meters, noise)
     }
+
+    private fun leastMillis(from: Fix, to: Fix) =
+        if (to.isClose || isAway(from, to, FAR_METERS)) CLOSE_MILLIS else LEAST_MILLIS
 
     /** The wait after a failure at [failedAt]. What need not wake the phone should not keep it awake either. */
     internal fun pause(failures: Int, failedAt: Long, urgentUntil: Long) =

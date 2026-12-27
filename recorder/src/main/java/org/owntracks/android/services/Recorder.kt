@@ -10,16 +10,29 @@ import android.location.Location
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.Duration
+import org.owntracks.android.location.LocatorPriority
 
-/** The two OwnTracks monitoring modes that Locationr offers. */
-enum class MonitoringMode(val interval: Duration, val displacementMeters: Float) {
-  /** All-day recording. */
-  Significant(Duration.ofSeconds(60), 30f),
-  /** Dense recording for a hike. */
-  Move(Duration.ofSeconds(5), 5f),
+/**
+ * The monitoring modes of OwnTracks, with its default numbers, and [Everyday]. Its Quiet mode is a
+ * recorder that is stopped.
+ */
+enum class MonitoringMode(
+    val interval: Duration,
+    val displacementMeters: Float,
+    val priority: LocatorPriority,
+) {
+  /** Often and accurate, whatever it costs. OwnTracks sets no distance, which Android gets as 10 m. */
+  Move(Duration.ofSeconds(10), 10f, LocatorPriority.HighAccuracy),
+  /** Not in OwnTracks: Significant, but accurate enough for routes, summits and visits. */
+  Everyday(Duration.ofSeconds(60), 30f, LocatorPriority.HighAccuracy),
+  /** Only when the phone has gone far, and mostly without GPS. */
+  Significant(Duration.ofSeconds(60), 500f, LocatorPriority.BalancedPowerAccuracy),
+  /** Only when the user asks. */
+  Manual(Duration.ZERO, 0f, LocatorPriority.NoPower),
 }
 
 /** Where accepted positions go. Called on a background thread. */
@@ -31,7 +44,10 @@ fun interface LocationSink {
 object Recorder {
   private const val PREFS = "recorder"
   private const val KEY_RECORDING = "recording"
-  private const val KEY_MODE = "mode"
+  private const val KEY_MODE = "monitoring"
+
+  /** Until 0.16.1, when Everyday was stored as "Significant". */
+  private const val KEY_OLD_MODE = "mode"
 
   @Volatile
   lateinit var sink: LocationSink
@@ -40,19 +56,26 @@ object Recorder {
   private val _recording = MutableStateFlow(false)
   val recording: StateFlow<Boolean> = _recording
 
-  private val _mode = MutableStateFlow(MonitoringMode.Significant)
+  private val _mode = MutableStateFlow(MonitoringMode.Everyday)
   val mode: StateFlow<MonitoringMode> = _mode
 
   /** What the ongoing notification says. Null for the usual text. */
   val notice = MutableStateFlow<RecorderNotice?>(null)
 
+  /** The user asks for one position. */
+  internal val requests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
   @Volatile internal var nextFixStartsNewTrack = false
 
   @Volatile internal var isServiceRunning = false
 
+  /** True if positions come by themselves, so that the last one holds until there is another. */
+  val isFollowing: Boolean
+    get() = recording.value && mode.value != MonitoringMode.Manual
+
   /** True if a movement would be noticed now. */
   fun isWatching(context: Context): Boolean =
-      recording.value &&
+      isFollowing &&
           isServiceRunning &&
           context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION) &&
           LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java))
@@ -64,7 +87,7 @@ object Recorder {
     _recording.value = prefs.getBoolean(KEY_RECORDING, false)
     _mode.value =
         MonitoringMode.entries.firstOrNull { it.name == prefs.getString(KEY_MODE, null) }
-            ?: MonitoringMode.Significant
+            ?: if (prefs.getString(KEY_OLD_MODE, null) == "Move") MonitoringMode.Move else MonitoringMode.Everyday
   }
 
   /** False until recording was started or stopped for the first time. */
@@ -91,7 +114,14 @@ object Recorder {
 
   fun setMode(context: Context, mode: MonitoringMode) {
     prefs(context).edit().putString(KEY_MODE, mode.name).apply()
+    // Nobody knows the way from a position that was asked for.
+    if (_mode.value == MonitoringMode.Manual && mode != _mode.value) nextFixStartsNewTrack = true
     _mode.value = mode
+  }
+
+  /** Records where the phone is now, in [MonitoringMode.Manual]. The service says how it went. */
+  fun recordOnce() {
+    requests.tryEmit(Unit)
   }
 
   private fun setRecording(context: Context, value: Boolean) {
