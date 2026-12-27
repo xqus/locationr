@@ -1,14 +1,15 @@
 Locationr remembers where you have been, and keeps it on your phone. Your history is encrypted, locked behind your fingerprint, face or PIN, and needs no account.
 
 See your travels
-• Your routes on a map, for today, the last 7 days or all time
+• Your routes on a map, for today, this month, all time or any days you choose
 • A world map that fills in as you visit new countries
 • Hotspots that show where you spend your time
 • A timeline by day, month and year, with the places you stopped
 
 See how much you have covered
 • Countries of the world, regions of a country and squares of a city
-• Fylker, kommuner and mountain summits in Norway, with the peaks nearest to you
+• Fylker and kommuner in Norway
+• Lists of places to visit, such as peaks, landmarks and breweries, with how many you have been to
 
 Record your way
 • Everyday mode records about once a minute while you move
@@ -16,7 +17,7 @@ Record your way
 • Pause whenever you like
 
 Share only what you choose
-• Make a picture of your travels to share
+• Make a picture of your travels to share. You pick what is on it and from when
 • Name the places that matter to you as zones, and keep private ones off your pictures
 • Let friends see where you are now, for an hour, for four hours, until midnight or until you stop. Your position is encrypted so that only they can read it. This needs a relay, a small server that you or a friend runs.
 
@@ -29,6 +30,6 @@ Locationr collects location data to build your travel history, routes, visited p
 Good to know
 • Your history is lost if you uninstall the app or remove the phone's screen lock, unless you have made a backup. You make one yourself in the app: a file locked with your password, to keep in OneDrive, Dropbox or wherever you like. You can also export your routes as GPX.
 • The map needs internet and comes from OpenFreeMap, which can see which area you look at. You can pick another map server. Recording works without internet.
-• Mountains cover Norway only, for now.
+• The place lists cover Norway only, for now. Anyone can add one on GitHub.
 
 No ads and no analytics. Locationr is open source, and its recorder is based on OwnTracks: https://github.com/xqus/locationr

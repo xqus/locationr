@@ -1,0 +1,6 @@
+• Share wizard: pick what to share and from when, on cards with maps, routes and lists
+• Explore: landmarks, peaks and place lists that anyone can add to
+• Back up your history to a file locked with a password, and restore it on any phone. Export routes as GPX
+• More periods on the map, also your own dates
+• Friend details show how much sharing time is left
+• Friends not seen for a while are fainter on the map
