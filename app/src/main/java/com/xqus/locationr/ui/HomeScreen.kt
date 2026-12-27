@@ -68,6 +68,7 @@ fun HomeScreen(
   /** Picked on the map, until the user goes elsewhere. */
   var day by remember { mutableStateOf<LocalDate?>(null) }
   var showsZones by remember { mutableStateOf(false) }
+  val wizard = remember { ShareWizard() }
   LaunchedEffect(wantsFriends) {
     if (wantsFriends) {
       peak = null
@@ -113,7 +114,8 @@ fun HomeScreen(
             tab = Tab.Timeline
           }
       Tab.Share ->
-          if (showsZones) ZonesScreen(history) { showsZones = false } else ShareScreen(history) { showsZones = true }
+          if (showsZones) ZonesScreen(history) { showsZones = false }
+          else ShareScreen(history, wizard) { showsZones = true }
     }
     BottomNav(tab, Modifier.align(Alignment.BottomCenter)) {
       peak = null

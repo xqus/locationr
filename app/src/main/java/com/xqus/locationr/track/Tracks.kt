@@ -120,6 +120,23 @@ object Tracks {
       }
 }
 
+/**
+ * Calls [use] with the positions before [until] and the time until which the last of them holds, if it does.
+ * The recorder is quiet while the phone lies still, so after the last position of a day the phone was often just there.
+ *
+ * @param now when the recorder is running, the time now
+ */
+fun <T> List<TrackPoint>.cutAt(until: Long, now: Long?, use: (List<TrackPoint>, Long?) -> T): T {
+  val size = binarySearch { if (it.timeMillis < until) -1 else 1 }.let { -it - 1 }
+  val next = getOrNull(size)
+  return when {
+    next == null -> use(this, now?.coerceAtMost(until))
+    // The recorder was off in between.
+    next.startsNewTrack -> use(subList(0, size), null)
+    else -> use(subList(0, size), until)
+  }
+}
+
 internal fun kmh(a: TrackPoint, b: TrackPoint): Double {
   val hours = (b.timeMillis - a.timeMillis).coerceAtLeast(1) / 3_600_000.0
   return distanceMeters(a, b) / 1000 / hours

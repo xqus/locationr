@@ -14,7 +14,8 @@
 
     <string name="today">Today</string>
     <string name="week">7 days</string>
-    <string name="all">All</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="days_30">30 days</string>
     <string name="nothing_yet">Nothing recorded here yet.</string>
     <string name="mode_everyday">Everyday</string>
     <string name="mode_hike">Hike</string>
@@ -186,15 +187,75 @@
     <string name="scan_another">Scan another</string>
     <string name="your_posts">Your posts</string>
 
-    <string name="share_title">Share card</string>
+    <string name="share_what">What to share</string>
+    <string name="share_what_intro">Pick up to four things for one picture.</string>
+    <string name="share_when">From when</string>
+    <string name="share_card">Your card</string>
+    <string name="step_of">Step %1$d of %2$d</string>
+    <string name="things_chosen">%1$d of %2$d chosen</string>
+    <string name="next_when">Next: from when</string>
+    <string name="next_card">Next: your card</string>
+    <string name="share_countries">Countries</string>
+    <string name="share_countries_hint">How many, and the new ones</string>
+    <string name="share_cities">Cities</string>
+    <string name="share_cities_hint">How many you have been to</string>
+    <string name="share_walked">Walked distance</string>
+    <string name="share_walked_hint">On foot, from your own track</string>
+    <string name="share_travelled">Travelled distance</string>
+    <string name="share_travelled_hint">Everything else</string>
+    <string name="share_peaks">Peaks</string>
+    <string name="share_peaks_hint">Summits you reached</string>
+    <string name="share_routes">Map of where you went</string>
+    <string name="share_routes_hint">Routes, without private zones</string>
+    <string name="this_month">This month</string>
+    <string name="this_year">This year</string>
+    <string name="all_time">All time</string>
+    <string name="recorded_since">Since %s</string>
+    <string name="since_start">Since you started</string>
+    <string name="choose_dates">Choose dates</string>
+    <string name="choose_dates_hint">From one day to another</string>
+    <string name="use_dates">Use these dates</string>
+    <string name="what_you_have">What you have: %s</string>
+    <string name="left_off">Nothing in this period, so it is left off the picture</string>
+    <string name="nothing_left">Nothing you picked is left to show. Pick another period or other things.</string>
+    <string name="new_ones">%1$d new: %2$s</string>
+    <plurals name="routes">
+        <item quantity="one">%d route</item>
+        <item quantity="other">%d routes</item>
+    </plurals>
+    <string name="card_shape">Shape</string>
+    <string name="shape_square">Square post</string>
+    <string name="shape_story">Story</string>
+    <string name="card_style">Style</string>
+    <string name="card_picture">Picture</string>
+    <string name="picture_map">Scratch map</string>
+    <string name="picture_routes">Routes</string>
+    <string name="picture_none">None</string>
+    <string name="routes_note">Routes near home, work and your private zones are cut out.</string>
+    <string name="share_picture">Share picture</string>
+    <string name="share_saves">The picture is also saved in Pictures on this phone.</string>
+    <plurals name="card_countries">
+        <item quantity="one">country</item>
+        <item quantity="other">countries</item>
+    </plurals>
+    <plurals name="card_cities">
+        <item quantity="one">city</item>
+        <item quantity="other">cities</item>
+    </plurals>
+    <plurals name="card_peaks">
+        <item quantity="one">peak</item>
+        <item quantity="other">peaks</item>
+    </plurals>
+    <string name="card_walked">walked</string>
+    <string name="card_travelled">travelled</string>
+    <string name="card_new_city">new city, %s covered</string>
+    <string name="card_city">%s covered</string>
     <string name="share_empty">There is nothing to show on a card yet. Come back after your first trip.</string>
     <string name="card_preview">Preview of the card</string>
     <string name="tone_voyage">Voyage</string>
     <string name="tone_trail">Trail</string>
     <string name="tone_night">Night</string>
     <string name="tone_paper">Paper</string>
-    <string name="hide_private">Hide home and work</string>
-    <string name="hide_private_hint">Removes routes within 500 m of where the app thinks they are.</string>
     <string name="private_zones">Private zones</string>
     <string name="private_zones_none">Mark a zone as private to leave it out</string>
     <plurals name="private_zones_count">
@@ -218,16 +279,7 @@
     <string name="remove_zone">Delete this zone?</string>
     <string name="remove_zone_body">Your history stays. If the zone is private, share cards can use what you tracked here again.</string>
     <string name="tap_to_name">Tap a place to name it or make it private.</string>
-    <string name="show_routes">Show exact routes</string>
-    <string name="show_routes_hint">Off, the card shows only countries and distances.</string>
-    <string name="save_image">Save image</string>
     <string name="save_failed">The image could not be saved. Check that the phone has free space.</string>
-    <string name="saved_to_pictures">Saved in Pictures, in the Locationr folder.</string>
-    <string name="share_image">Share image</string>
-    <string name="card_countries">countries: %s</string>
-    <string name="card_and_more">%1$s and %2$d more</string>
-    <string name="card_distance">travelled this year</string>
-    <string name="card_on_foot">%s on foot</string>
 
     <string name="previous">Previous</string>
     <string name="next">Next</string>
