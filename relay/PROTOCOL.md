@@ -362,12 +362,17 @@ answers 429 to more than that, and when it has no room for more.
   Without a network it makes no request.
 - Sends `DELETE` when the user stops sharing or pauses recording. If that fails, it tries again, with
   the same waits, until the last message has ended.
-- Fetches friends' mailboxes every 30 seconds, only while the map is on screen.
+- Waits for news from friends' mailboxes, and from those where a request can come, with one open
+  connection to each relay, only while the map is on screen. It connects again when the phone changes
+  network, and within 30 seconds if the connection ends.
+- Fetches the mailboxes every 30 seconds instead where that does not work, and always for a friend who may
+  still use version 1. A relay that answers 404 is not tried again until the app is unlocked the next time.
 - Reads accept and end messages in the same requests as positions, so a friend costs no more requests
   than before. A friend who has not answered yet is read in the same way.
 - Shows the fingerprint and whether the user has compared it.
 - Looks for requests every 5 seconds while the code is on the screen. While that code is still good, it
-  also looks when the map opens and then every 5 minutes, only while the map is on screen.
+  also looks when the map opens and then every 5 minutes, only while the map is on screen, in case there
+  is no open connection.
 - Sends what is repeated once a day when the phone is awake anyway: when a position is recorded or sent,
   or the app is opened. It never sets an alarm for it.
 - Always shows how old a position is. Keeps friends' positions in memory only.

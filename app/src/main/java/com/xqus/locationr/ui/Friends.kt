@@ -28,14 +28,17 @@ import com.xqus.locationr.live.RelayMonitor
 import com.xqus.locationr.live.Settings
 import com.xqus.locationr.live.Share
 import com.xqus.locationr.live.VaultLockedException
+import com.xqus.locationr.live.Watcher
 import com.xqus.locationr.vault.Friend
 import com.xqus.locationr.vault.Vault
 import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 /** The friends, those who want to be, and where they are. It lives only as long as the app is unlocked. */
@@ -70,6 +73,8 @@ class Friends(
   private val channels = HashMap<String, Channels>()
   private var lookedAt = 0L
   private val movedLookedAt = HashMap<String, Long>()
+  /** Relays that have to be asked for news. */
+  private val oldRelays = mutableSetOf<String>()
 
   fun positionOf(friend: Friend): LivePosition? = positions[friend.id]?.takeIf { it.endsAt > now }
 
@@ -161,6 +166,11 @@ class Friends(
       val message = look(look.relay, look.mailbox)?.message ?: continue
       live.withCircle { onRequest(look, message) }
     }
+    approveAgain()
+    if (looks.isNotEmpty()) refresh()
+  }
+
+  private suspend fun approveAgain() {
     // The user has said yes to these before.
     val approved = withContext(Dispatchers.IO) { ifOpen { vault.book.requests() } }.orEmpty().filter { it.isApproved }
     for (request in approved) {
@@ -170,21 +180,48 @@ class Friends(
       if (asked?.friend?.stage == Friend.Stage.Asked && !fetch(asked)) continue
       approve(request, request.request.name)
     }
-    if (looks.isNotEmpty() || approved.isNotEmpty()) refresh()
+    if (approved.isNotEmpty()) refresh()
   }
 
   internal suspend fun lookNowAndThen() {
     if (System.currentTimeMillis() - lookedAt >= REQUEST_MILLIS) lookForRequests()
   }
 
-  internal suspend fun fetch() = coroutineScope {
+  internal fun watcher(scope: CoroutineScope) = Watcher(scope, oldRelays, monitor::stream)
+
+  /** Has the [watcher] listen for all news, and asks for what it can't get. */
+  internal suspend fun fetch(watcher: Watcher) = coroutineScope {
     now = System.currentTimeMillis()
     if (!monitor.isOnline()) return@coroutineScope
     val sources = live.withCircle { sources() } ?: return@coroutineScope
-    sources.map { async(Dispatchers.IO) { fetch(it) } }.awaitAll()
+    val looks = live.withCircle { looks(settings.relay) }.orEmpty()
+    watcher.follow(sources.mapNotNull(::target) + looks.map(::target))
+    watcher.settle()
+    val others = sources.filterNot { it.mailbox != null && watcher.isLive(it.friend.relay, it.mailbox) }
+    if (others.isEmpty()) return@coroutineScope
+    others.map { async(Dispatchers.IO) { fetch(it) } }.awaitAll()
     now = System.currentTimeMillis()
     refresh()
   }
+
+  /** Null for a friend who may use version 1. Which of the two mailboxes counts then takes asking. */
+  private fun target(source: Circle.Source): Watcher.Target? {
+    if (source.mailbox == null || source.isOldAllowed) return null
+    return Watcher.Target(source.friend.relay, source.mailbox) { message ->
+      onAnswer(source.friend, message)
+      now = System.currentTimeMillis()
+      refresh()
+    }
+  }
+
+  private fun target(look: Circle.Look) =
+      Watcher.Target(look.relay, look.mailbox) { message ->
+        if (message != null) {
+          live.withCircle { onRequest(look, message) }
+          approveAgain()
+          refresh()
+        }
+      }
 
   /** Only from this friend, for whom the user waits. */
   internal suspend fun fetch(friend: Friend) {
@@ -222,15 +259,22 @@ class Friends(
     }
     if (source.mailbox == null) return true
     val answer = look(friend.relay, source.mailbox) ?: return false
-    when {
-      answer.message != null -> show(friend, live.withCircle { onMessage(friend.id, answer.message) })
-      source.isOldAllowed && !isOldFirst -> show(friend, fetchOld(friend).getOrElse { return false })
-      else -> {
-        live.withCircle { onNothing(friend.id) }
-        show(friend, null)
-      }
+    if (answer.message == null && source.isOldAllowed && !isOldFirst) {
+      show(friend, fetchOld(friend).getOrElse { return false })
+    } else {
+      onAnswer(friend, answer.message)
     }
     return true
+  }
+
+  /** What was in the friend's mailbox of version 2. */
+  private suspend fun onAnswer(friend: Friend, message: ByteArray?) {
+    if (message != null) {
+      show(friend, live.withCircle { onMessage(friend.id, message) })
+    } else {
+      live.withCircle { onNothing(friend.id) }
+      show(friend, null)
+    }
   }
 
   private suspend fun show(friend: Friend, position: LivePosition?) =
@@ -291,7 +335,10 @@ fun rememberFriends(vault: Vault): Friends {
   return friends
 }
 
-/** Asks the relays every 30 seconds, only while the map is on the screen. Also checks the own relay. */
+/**
+ * Gets news from the relays, only while the map is on the screen. It comes at once from those that can
+ * keep a connection open. The others are asked every 30 seconds. Also checks the own relay.
+ */
 @Composable
 fun FetchWhileVisible(friends: Friends) {
   val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -300,11 +347,17 @@ fun FetchWhileVisible(friends: Friends) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       try {
         friends.onOpened()
-        while (true) {
-          friends.fetch()
-          friends.lookNowAndThen()
-          withContext(Dispatchers.IO) { friends.monitor.run { if (needsCheck()) check() } }
-          delay(FETCH_MILLIS)
+        // A connection on a network that is gone would only look open.
+        friends.monitor.networks().collectLatest {
+          coroutineScope {
+            val watcher = friends.watcher(this)
+            while (true) {
+              friends.fetch(watcher)
+              friends.lookNowAndThen()
+              withContext(Dispatchers.IO) { friends.monitor.run { if (needsCheck()) check() } }
+              delay(FETCH_MILLIS)
+            }
+          }
         }
       } finally {
         friends.monitor.save()
@@ -327,7 +380,6 @@ internal fun LookOften(friends: Friends, look: suspend Friends.() -> Unit) {
   }
 }
 
-/** A friend sends at most once a minute. */
 private const val FETCH_MILLIS = 30_000L
 
 private const val REQUEST_MILLIS = 5 * 60_000L

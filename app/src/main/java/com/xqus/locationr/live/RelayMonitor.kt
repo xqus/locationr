@@ -2,14 +2,19 @@ package com.xqus.locationr.live
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import androidx.core.content.edit
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Why the last request to the relay failed. */
 sealed interface RelayProblem {
@@ -103,6 +108,34 @@ class RelayMonitor(context: Context, private val settings: Settings) {
           else it.afterFailure(time, RelayProblem.of(error, isOnline()))
         }
       }
+
+  /** Like [relay], for an answer that stays open. Its failures are not counted, because [relay] is asked instead. */
+  fun stream(address: String, mailboxes: List<ByteArray>) =
+      RelayStream(address, mailboxes) { millis ->
+        change(address) {
+          val time = System.currentTimeMillis()
+          if (millis != null) it.afterAnswer(time, millis) else it.copy(lastAnswer = time, checkedAt = time, problem = null)
+        }
+      }
+
+  /** The network in use, or null, and each one after it. */
+  fun networks(): Flow<Network?> =
+      callbackFlow {
+            trySend(network.activeNetwork)
+            val callback =
+                object : ConnectivityManager.NetworkCallback() {
+                  override fun onAvailable(network: Network) {
+                    trySend(network)
+                  }
+
+                  override fun onLost(network: Network) {
+                    trySend(null)
+                  }
+                }
+            network.registerDefaultNetworkCallback(callback)
+            awaitClose { network.unregisterNetworkCallback(callback) }
+          }
+          .distinctUntilChanged()
 
   fun isOnline() = network.activeNetwork != null
 
