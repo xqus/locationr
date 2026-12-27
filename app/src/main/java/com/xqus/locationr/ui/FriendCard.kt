@@ -1,11 +1,14 @@
 package com.xqus.locationr.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -22,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xqus.locationr.R
 import com.xqus.locationr.live.LivePosition
+import com.xqus.locationr.live.PhoneDetails
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.distanceMeters
 import com.xqus.locationr.vault.Friend
@@ -48,7 +55,7 @@ internal fun FriendCard(
     if (position == null) {
       Text(stringResource(R.string.friend_not_seen, friend.name), style = Kit.body)
     } else {
-      Facts(position, friends.now, access.isGranted)
+      Facts(friend, position, friends.now, access.isGranted)
     }
     RowDivider()
     MySharing(friends, friend, onOpen)
@@ -78,22 +85,115 @@ private fun seen(position: LivePosition, now: Long): String {
 }
 
 @Composable
-private fun Facts(position: LivePosition, now: Long, hasAccess: Boolean) {
+private fun Facts(friend: Friend, position: LivePosition, now: Long, hasAccess: Boolean) {
   val context = LocalContext.current
   val here = remember(now, hasAccess) { if (hasAccess) context.lastPosition(now) else null }
-  Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-    if (here != null) {
-      val meters = distanceMeters(here.latitude, here.longitude, position.latitude, position.longitude)
-      Fact(stringResource(R.string.from_you), Tracks.formatDistance(meters), Modifier.weight(1f))
-    }
+  val details = position.details
+  // What was true then says little about now.
+  val isMotionOld = now - position.measuredAt > STALE_MILLIS
+  val speed = details.speedKmh?.takeIf { !isMotionOld }
+  val isStill =
+      if (position.isRepeat) now - position.sentAt <= OLD_MILLIS else speed != null && speed < STILL_KMH
+
+  val tiles = mutableListOf<Tile>()
+  if (here != null) {
+    val meters = distanceMeters(here.latitude, here.longitude, position.latitude, position.longitude)
+    val label = stringResource(R.string.from_you)
+    tiles += Tile { Fact(label, Tracks.formatDistance(meters), it) }
+  }
+  if (isStill) {
+    tiles += Tile(2) { Fact(stringResource(R.string.movement), stringResource(R.string.standing_still), it) }
+  } else if (speed != null) {
+    tiles += Tile { Fact(stringResource(R.string.speed), stringResource(R.string.km_h, speed), it) }
+    val course = details.course
+    if (course != null) tiles += Tile { Heading(course, it) }
+  }
+  if (details.batteryPercent != null) {
+    tiles += Tile { Battery(details.batteryPercent, details.power, position.sentAt.takeIf { at -> now - at > STALE_MILLIS }, it) }
+  }
+  if (details.height != null) {
+    tiles += Tile { Fact(stringResource(R.string.height), stringResource(R.string.meters, details.height), it) }
+  }
+  if (details.network != null) {
+    val network = if (details.network == PhoneDetails.Network.Wifi) R.string.wifi else R.string.mobile
+    tiles += Tile { Fact(stringResource(R.string.network), stringResource(network), it) }
+  }
+  TileGrid(tiles)
+  if (details.batteryPercent == null) {
+    Text(
+        stringResource(R.string.friend_app_is_old, friend.name),
+        style = Kit.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
+    )
+  }
+  RowDivider()
+  Column {
     val end =
         when {
-          position.isOnce -> stringResource(R.string.one_position)
-          position.isOpenEnded -> stringResource(R.string.no_end_set)
-          else -> stringResource(R.string.until_time, clock(position.endsAt))
+          position.isOnce -> stringResource(R.string.you_got_one_position, friend.name)
+          position.isOpenEnded -> stringResource(R.string.you_see_open, friend.name)
+          else -> stringResource(R.string.you_see_until, friend.name, clock(position.endsAt))
         }
-    Fact(stringResource(R.string.shares_with_you_now), end, Modifier.weight(1f))
+    Text(end, style = Kit.label)
+    Text(stringResource(R.string.their_sharing, friend.name), style = Kit.caption)
   }
+}
+
+private const val STALE_MILLIS = 5 * 60_000L
+
+/** Slower than this is noise in the position. */
+private const val STILL_KMH = 1.0
+
+private const val COLUMNS = 3
+
+private class Tile(val columns: Int = 1, val content: @Composable (Modifier) -> Unit)
+
+/** As many tiles in a row as fit. The last one of a row fills what is left of it. */
+@Composable
+private fun TileGrid(tiles: List<Tile>) {
+  val rows = mutableListOf<MutableList<Tile>>()
+  for (tile in tiles) {
+    val last = rows.lastOrNull()
+    if (last == null || last.sumOf { it.columns } + tile.columns > COLUMNS) rows += mutableListOf(tile) else last += tile
+  }
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    for (row in rows) {
+      Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+        row.forEach { it.content(Modifier.weight(it.columns.toFloat())) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Heading(course: Int, modifier: Modifier) {
+  val name = stringArrayResource(R.array.compass)[(course + 22) / 45 % 8]
+  Fact(stringResource(R.string.heading), name, modifier) {
+    Icon(painterResource(R.drawable.ic_heading), null, Modifier.size(14.dp).rotate(course.toFloat()), Kit.ink)
+  }
+}
+
+/** @param readAt when the level was read, if that is a while ago */
+@Composable
+private fun Battery(percent: Int, power: PhoneDetails.Power?, readAt: Long?, modifier: Modifier) {
+  val state =
+      when (power) {
+        PhoneDetails.Power.Charging -> stringResource(R.string.charging)
+        PhoneDetails.Power.Full -> stringResource(R.string.battery_full)
+        PhoneDetails.Power.NotCharging -> stringResource(R.string.not_charging)
+        null -> null
+      }
+  val time = readAt?.let { stringResource(R.string.at_time, Format.time(it)) }
+  Fact(
+      stringResource(R.string.battery),
+      "$percent%",
+      modifier,
+      note = listOfNotNull(state, time).joinToString().ifEmpty { null },
+      trailing =
+          if (power != PhoneDetails.Power.Charging) null
+          else {
+            { Image(painterResource(R.drawable.ic_bolt), null, Modifier.size(12.dp, 14.dp)) }
+          },
+  )
 }
 
 @Composable

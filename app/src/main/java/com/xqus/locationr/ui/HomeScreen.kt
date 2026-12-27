@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +50,14 @@ private enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val la
 
 /** Everything behind the lock. */
 @Composable
-fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit) {
+fun HomeScreen(
+    vault: Vault,
+    /** True to show the friends over the map. */
+    wantsFriends: Boolean,
+    onFriendsShown: () -> Unit,
+    onLock: () -> Unit,
+    onDeleteEverything: () -> Unit,
+) {
   val history = rememberHistory(vault)
   val access = rememberLocationAccess()
   val friends = rememberFriends(vault)
@@ -60,6 +68,12 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
   /** Picked on the map, until the user goes elsewhere. */
   var day by remember { mutableStateOf<LocalDate?>(null) }
   var showsZones by remember { mutableStateOf(false) }
+  LaunchedEffect(wantsFriends) {
+    if (wantsFriends) {
+      peak = null
+      tab = Tab.Map
+    }
+  }
   BackHandler(tab != Tab.Map || peak != null) {
     // From a peak back to the list it was picked in.
     tab = if (peak != null) Tab.Places else Tab.Map
@@ -74,6 +88,8 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
               access,
               friends,
               peak,
+              wantsFriends,
+              onFriendsShown,
               onPeaks = {
                 peak = null
                 section = Section.Peaks

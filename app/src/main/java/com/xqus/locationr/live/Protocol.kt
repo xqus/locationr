@@ -209,6 +209,7 @@ data class LivePosition(
     val isOpenEnded: Boolean = false,
     /** Nothing comes after this position. */
     val isOnce: Boolean = false,
+    val details: PhoneDetails = PhoneDetails(),
 ) {
   fun encode(): ByteArray =
       ByteBuffer.allocate(BYTES)
@@ -220,6 +221,7 @@ data class LivePosition(
           .putLong(endsAt)
           .putDouble(latitude)
           .putDouble(longitude)
+          .also(details::encode)
           .array()
 
   companion object {
@@ -252,6 +254,7 @@ data class LivePosition(
           isRepeat = flags and REPEAT != 0,
           isOpenEnded = flags and OPEN_ENDED != 0,
           isOnce = flags and ONCE != 0,
+          details = PhoneDetails.decode(buffer),
       )
     }
   }

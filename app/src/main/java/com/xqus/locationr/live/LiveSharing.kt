@@ -13,8 +13,6 @@ import android.os.SystemClock
 import android.util.Log
 import com.xqus.locationr.BuildConfig
 import com.xqus.locationr.LocationrApp
-import com.xqus.locationr.R
-import com.xqus.locationr.ui.Format
 import com.xqus.locationr.vault.Vault
 import java.io.IOException
 import kotlin.math.max
@@ -25,10 +23,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.owntracks.android.services.Recorder
-import org.owntracks.android.services.RecorderNotice
 
 /**
  * Sends the position to the friends who may see it now, also while the app is locked. The [Outbox]
@@ -43,6 +41,8 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
   private val alarms = context.getSystemService(AlarmManager::class.java)
   private val power = context.getSystemService(PowerManager::class.java)
   private val network = context.getSystemService(ConnectivityManager::class.java)
+  private val phone = PhoneReader(context)
+  private val notices = Notices(context)
   private val outbox = Outbox(RelayPost(), store::write, System::currentTimeMillis)
   private val book = vault.book
   private val circle = Circle(book, outbox, Settings::isAddress, System::currentTimeMillis)
@@ -67,17 +67,25 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
 
   /** Must run in Application.onCreate, after the recorder is ready. */
   fun init() {
+    // From before a button of a notification that started the app is handled.
+    var wasRecording = Recorder.recording.value
     scope.launch {
       outbox.restore(store.read())
       show()
       if (outbox.state != Outbox.State()) work()
       Recorder.recording.collect { isRecording ->
-        if (!isRecording && outbox.shares.any { it.isLive }) {
+        val live = outbox.shares.filter { it.isLive }
+        if (isRecording) notices.hidePaused() else if (wasRecording) notices.showPaused(live.map { it.friendName })
+        wasRecording = isRecording
+        if (!isRecording && live.isNotEmpty()) {
           outbox.stop { it.isLive }
           outbox.save()
           work()
         }
       }
+    }
+    scope.launch {
+      combine(Recorder.mode, shares, notices::recording).collect { Recorder.notice.value = it }
     }
   }
 
@@ -110,7 +118,11 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
       }
 
   /** Ends all friendships on both phones. */
-  fun endAll() = change { outbox.endAll() }
+  fun endAll() = change {
+    outbox.endAll()
+    // It could name them.
+    notices.hidePaused()
+  }
 
   /** The app is open, so this is a time for what waits for one. */
   internal fun workNow() = change {}
@@ -124,6 +136,7 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
             if (location.hasAccuracy()) location.accuracy else Float.NaN,
             location.time,
         )
+    phone.onLocation(location)
     scope.launch { if (outbox.offer(fix, plannedAt)) work() }
   }
 
@@ -163,7 +176,6 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
     _state.value = outbox.state
     if (outbox.shares == _shares.value) return
     _shares.value = outbox.shares
-    Recorder.notice.value = notice()
   }
 
   /** One alarm for all friends that wakes the phone to send, and one that does not, to clean up. */
@@ -220,25 +232,12 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
     }
   }
 
-  /** What the ongoing notification says while someone can see the user. */
-  private fun notice(): RecorderNotice? {
-    val live = outbox.shares.filter { it.isLive }
-    if (live.isEmpty()) return null
-    val until = live.maxOf { it.until }
-    return RecorderNotice(
-        title = context.getString(R.string.live_notice_title, live.joinToString { it.friendName }),
-        text =
-            if (until == Share.OPEN_ENDED) context.getString(R.string.live_notice_open)
-            else context.getString(R.string.live_notice_text, Format.time(until)),
-        action = context.getString(R.string.stop_sharing),
-        onAction = broadcast(STOP_ACTION, LiveReceiver.STOP),
-    )
-  }
-
   private inner class RelayPost : Outbox.Post {
     override fun isOnline() = monitor.isOnline()
 
     override fun isWatching() = Recorder.isWatching(context)
+
+    override fun details(measuredAt: Long) = phone.read(measuredAt)
 
     override fun put(relay: String, mailbox: ByteArray, message: ByteArray, seconds: Long, isPosition: Boolean) =
         talk {
@@ -278,7 +277,6 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
 
   private companion object {
     const val SEND_ALARM = 0
-    const val STOP_ACTION = 1
     const val OVER_ALARM = 2
   }
 }

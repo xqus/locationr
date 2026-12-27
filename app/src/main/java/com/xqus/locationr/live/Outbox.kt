@@ -202,6 +202,9 @@ internal class Outbox(
     /** True if the phone would notice that it moves. */
     fun isWatching(): Boolean
 
+    /** The phone as it is now, and how it moved at the time of the position. */
+    fun details(measuredAt: Long): PhoneDetails
+
     /** False if it failed. */
     fun put(relay: String, mailbox: ByteArray, message: ByteArray, seconds: Long, isPosition: Boolean): Boolean
 
@@ -522,6 +525,9 @@ internal class Outbox(
     val ends = if (isOnce) time + Share.ONCE_MILLIS else until
     // The relay keeps nothing longer than a day.
     val held = min(ends, time + DAY)
+    val isRepeat = sent != null && !Share.hasMoved(sent.fix, fix) && post.isWatching()
+    val details = post.details(fix.measuredAt)
+    val isMotionOld = isRepeat || time - fix.measuredAt > MOTION_MILLIS
     val position =
         LivePosition(
             fix.latitude,
@@ -530,9 +536,10 @@ internal class Outbox(
             fix.measuredAt,
             time,
             held,
-            isRepeat = sent != null && !Share.hasMoved(sent.fix, fix) && post.isWatching(),
+            isRepeat = isRepeat,
             isOpenEnded = until == Share.OPEN_ENDED,
             isOnce = isOnce,
+            details = if (isMotionOld) details.copy(speedKmh = null, course = null) else details,
         )
     return copy(until = ends, sent = Sent(fix, time), hasNews = false, heldUntil = held, failures = 0) to position
   }
@@ -541,5 +548,7 @@ internal class Outbox(
     /** After this long, one phone gives up telling the other. */
     const val END_MILLIS = 30 * DAY
     private const val HOUR = 60 * 60_000L
+    /** Speed and course say nothing about now when the position is older than this. */
+    private const val MOTION_MILLIS = 2 * 60_000L
   }
 }

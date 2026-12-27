@@ -83,7 +83,8 @@ private enum class Period(val label: Int) {
 
 /**
  * @param peak to be shown first, larger than the others
- * @param onPeaks opens the list of mountains
+ * @param wantsFriends true to open the friends, as the notification does
+ * @param onPeaks opens the list of peaks
  * @param onDay opens a day of the timeline
  */
 @Composable
@@ -92,6 +93,8 @@ fun MapScreen(
     access: LocationAccess,
     friends: Friends,
     peak: Peak?,
+    wantsFriends: Boolean,
+    onFriendsShown: () -> Unit,
     onPeaks: () -> Unit,
     onDay: (LocalDate) -> Unit,
     onLock: () -> Unit,
@@ -104,6 +107,13 @@ fun MapScreen(
   var showAbout by remember { mutableStateOf(false) }
   var showFriends by remember { mutableStateOf(false) }
   var friendsStart by remember { mutableStateOf<FriendStart?>(null) }
+  LaunchedEffect(wantsFriends) {
+    if (wantsFriends) {
+      friendsStart = null
+      showFriends = true
+      onFriendsShown()
+    }
+  }
   /** The id of the friend who was tapped on the map. */
   var tapped by remember { mutableStateOf<String?>(null) }
   /** The index of the peak that was tapped on the map. */

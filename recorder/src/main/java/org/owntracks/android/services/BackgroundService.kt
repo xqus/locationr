@@ -7,7 +7,6 @@ package org.owntracks.android.services
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -16,7 +15,6 @@ import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
 import android.location.Location
 import android.os.HandlerThread
 import android.os.SystemClock
-import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlin.time.Duration.Companion.seconds
@@ -159,35 +157,12 @@ class BackgroundService : LifecycleService() {
     }
   }
 
-  private fun notification(): Notification {
-    getSystemService(NotificationManager::class.java)
-        .createNotificationChannel(
-            NotificationChannel(
-                NOTIFICATION_CHANNEL_ONGOING,
-                getString(R.string.recorder_channel),
-                NotificationManager.IMPORTANCE_LOW,
-            ),
-        )
-    val open =
-        packageManager.getLaunchIntentForPackage(packageName)?.let {
-          PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
-        }
-    val notice = Recorder.notice.value
-    return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ONGOING)
-        .setSmallIcon(R.drawable.ic_recording)
-        .setContentTitle(notice?.title ?: getString(R.string.recorder_title))
-        .setContentText(notice?.text ?: getString(R.string.recorder_text))
-        .apply { if (notice != null) addAction(0, notice.action, notice.onAction) }
-        .setContentIntent(open)
-        .setOngoing(true)
-        .setCategory(NotificationCompat.CATEGORY_SERVICE)
-        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        .build()
-  }
+  private fun notification(): Notification =
+      (Recorder.notice.value ?: RecorderNotice(getString(R.string.recorder_title), getString(R.string.recorder_text)))
+          .build(this, isOngoing = true)
 
   private companion object {
     const val NOTIFICATION_ID_ONGOING = 1
-    const val NOTIFICATION_CHANNEL_ONGOING = "O"
     val TASK_REMOVED_RESTART_DELAY = 5.seconds
   }
 }

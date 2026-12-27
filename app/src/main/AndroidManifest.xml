@@ -29,5 +29,6 @@
             </intent-filter>
         </activity>
         <receiver android:name=".live.LiveReceiver" android:exported="false" />
+        <receiver android:name=".live.NoticeReceiver" android:exported="false" />
     </application>
 </manifest>

@@ -106,6 +106,12 @@ class CircleTest {
 
           override fun isWatching() = true
 
+          override fun details(measuredAt: Long) = PhoneDetails(
+              batteryPercent = 82,
+              speedKmh = 14.0,
+              course = 45,
+          )
+
           override fun put(relay: String, mailbox: ByteArray, message: ByteArray, seconds: Long, isPosition: Boolean) =
               relays.getValue(relay).run {
                 requests++
@@ -141,6 +147,12 @@ class CircleTest {
       override fun isOnline() = post.isOnline()
 
       override fun isWatching() = post.isWatching()
+
+      override fun details(measuredAt: Long) = PhoneDetails(
+          batteryPercent = 82,
+          speedKmh = 14.0,
+          course = 45,
+      )
 
       override fun put(relay: String, mailbox: ByteArray, message: ByteArray, seconds: Long, isPosition: Boolean) =
           post.put(relay, mailbox, message, seconds, isPosition)
