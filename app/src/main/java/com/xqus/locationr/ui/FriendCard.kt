@@ -92,7 +92,7 @@ private fun Title(friend: Friend, seen: String?, onClose: () -> Unit) =
 private fun seen(position: LivePosition, now: Long): String {
   val age = age(position, now)
   return if (position.accuracyMeters.isNaN()) stringResource(R.string.friend_seen, age)
-  else stringResource(R.string.friend_seen_within, age, ceil(position.accuracyMeters).toInt())
+  else stringResource(R.string.friend_seen_accuracy, age, ceil(position.accuracyMeters).toInt())
 }
 
 @Composable

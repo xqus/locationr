@@ -1,0 +1,2 @@
+• A yellow dot on the info button reminds you when no backup was shared or saved in the last 14 days
+• Friend details show how accurate a position is as "±20 m"
