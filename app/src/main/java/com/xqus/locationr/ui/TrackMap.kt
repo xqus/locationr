@@ -156,11 +156,14 @@ private const val PLACE_NAME_ZOOM = 16f
 /** From further away only groups with a reached place are drawn. The others would cover the map. */
 private const val UNREACHED_ZOOM = 8.5f
 
-/** The size of the pictures. Only a picked place is drawn larger, the others stay in the background. */
-private const val PLACE_DP = 22
-private const val PICKED_PLACE_SIZE = 1.5f
+/** The size of the pictures, which is that of a picked place. The others are drawn smaller, to stay in the background. */
+private const val PLACE_DP = 33
+private const val PICKED_PLACE_SIZE = 1f
+private const val FAR_PLACE_SIZE = 11f / PLACE_DP
 private const val PLACE_SIZE = 14f / PLACE_DP
-private const val FAR_PLACE_SHARE = 0.8f
+
+/** From [PLACE_NAME_ZOOM] on. There is room for larger icons when the map shows single houses. */
+private const val NEAR_PLACE_SIZE = 26f / PLACE_DP
 private const val PLACE_GROUP_DP = 92
 
 /** Between these the spots of a stay may grow with the map. */
@@ -811,9 +814,14 @@ private fun Style.addPlaceLayers() {
       SymbolLayer(id, PLACE_GROUP_SOURCE)
           .withProperties(
               iconImage(concat(get("kind"), literal("-"), Expression.toString(get("reached")))),
-              // Smaller when seen from afar.
               iconSize(
-                  step(zoom(), literal(PLACE_SIZE * FAR_PLACE_SHARE), stop(PLACE_ZOOM, literal(PLACE_SIZE))),
+                  interpolate(
+                      linear(),
+                      zoom(),
+                      stop(PLACE_ZOOM - 1, FAR_PLACE_SIZE),
+                      stop(PLACE_ZOOM, PLACE_SIZE),
+                      stop(PLACE_NAME_ZOOM, NEAR_PLACE_SIZE),
+                  ),
               ),
               iconOpacity(opacity),
               iconAllowOverlap(true),
@@ -837,7 +845,7 @@ private fun Style.addPlaceLayers() {
   )
   addLayer(
       SymbolLayer("place-names", PLACE_GROUP_SOURCE)
-          .withProperties(*placeName(PLACE_SIZE))
+          .withProperties(*placeName(NEAR_PLACE_SIZE))
           .withFilter(not(has("point_count")))
           .apply { minZoom = PLACE_NAME_ZOOM },
   )
@@ -864,5 +872,5 @@ private fun placeName(iconSize: Float) =
         textHaloWidth(1.5f),
         textAnchor(Property.TEXT_ANCHOR_LEFT),
         // The name begins 4 dp from the icon. The map counts in the size of the letters.
-        textOffset(arrayOf((PLACE_DP / 2 * iconSize + 4) / PLACE_NAME_SP, 0f)),
+        textOffset(arrayOf((PLACE_DP / 2f * iconSize + 4) / PLACE_NAME_SP, 0f)),
     )
