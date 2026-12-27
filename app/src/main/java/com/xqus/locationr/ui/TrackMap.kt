@@ -302,6 +302,7 @@ fun TrackMap(
         loaded.getStyle {
           it.addHistoryLayers()
           style = it
+          currentOnFailed(false)
         }
       }
     }
