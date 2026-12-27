@@ -20,6 +20,8 @@ const (
 type server struct {
 	store   *store
 	limiter *limiter
+	watches *watches
+	stats   stats
 	// trustProxy takes the client's address from X-Forwarded-For. Only safe behind a reverse proxy.
 	trustProxy bool
 }
@@ -32,6 +34,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("PUT /v1/box", s.box(s.put))
 	mux.HandleFunc("GET /v1/box", s.box(s.get))
 	mux.HandleFunc("DELETE /v1/box", s.box(s.remove))
+	mux.HandleFunc("GET /v1/watch", s.watch)
 	return mux
 }
 
@@ -41,17 +44,27 @@ func (s *server) box(next func(http.ResponseWriter, *http.Request, string)) http
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !s.limiter.allow(s.client(r)) {
-			w.Header().Set("Retry-After", "60")
-			http.Error(w, "too many requests", http.StatusTooManyRequests)
+			s.tooMany(w)
 			return
 		}
 		address := r.Header.Get("Mailbox")
-		if raw, err := base64.RawURLEncoding.Strict().DecodeString(address); err != nil || len(raw) != 32 {
+		if !isMailbox(address) {
 			http.Error(w, "Mailbox must be 32 bytes in base64url", http.StatusBadRequest)
 			return
 		}
 		next(w, r, address)
 	}
+}
+
+func (s *server) tooMany(w http.ResponseWriter) {
+	s.stats.refused.Add(1)
+	w.Header().Set("Retry-After", "60")
+	http.Error(w, "too many requests", http.StatusTooManyRequests)
+}
+
+func isMailbox(address string) bool {
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(address)
+	return err == nil && len(raw) == 32
 }
 
 func (s *server) put(w http.ResponseWriter, r *http.Request, address string) {
@@ -73,13 +86,16 @@ func (s *server) put(w http.ResponseWriter, r *http.Request, address string) {
 		return
 	}
 	if err := s.store.put(address, body, ttl); err != nil {
+		s.stats.refused.Add(1)
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
+	s.stats.received.Add(1)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) get(w http.ResponseWriter, _ *http.Request, address string) {
+	s.stats.fetched.Add(1)
 	body, ok := s.store.get(address)
 	if !ok {
 		http.Error(w, "no message", http.StatusNotFound)
@@ -91,6 +107,7 @@ func (s *server) get(w http.ResponseWriter, _ *http.Request, address string) {
 
 func (s *server) remove(w http.ResponseWriter, _ *http.Request, address string) {
 	s.store.remove(address)
+	s.stats.deleted.Add(1)
 	w.WriteHeader(http.StatusNoContent)
 }
 

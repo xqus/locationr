@@ -24,12 +24,15 @@ func main() {
 	s := &server{
 		store:      newStore(number("MAX_MAILBOXES", 10000), time.Now),
 		limiter:    newLimiter(number("REQUESTS_PER_MINUTE", 120), time.Now),
+		watches:    newWatches(number("MAX_CONNECTIONS", 1000)),
 		trustProxy: setting("TRUST_PROXY", "false") == "true",
 	}
+	start := time.Now()
 	go func() {
 		for range time.Tick(time.Minute) {
 			s.store.sweep()
 			s.limiter.sweep()
+			log.Print(s.status(time.Since(start)))
 		}
 	}()
 
@@ -44,6 +47,8 @@ func main() {
 		// Go's own messages about broken connections name the client's address.
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
+	// They would hold up the shutdown until its time is out.
+	web.RegisterOnShutdown(s.watches.close)
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	done := make(chan struct{})

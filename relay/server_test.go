@@ -22,7 +22,7 @@ type fixture struct {
 func setup(t *testing.T) *fixture {
 	f := &fixture{t: t, now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return f.now }
-	f.server = &server{store: newStore(2, clock), limiter: newLimiter(20, clock)}
+	f.server = &server{store: newStore(2, clock), limiter: newLimiter(20, clock), watches: newWatches(3)}
 	return f
 }
 

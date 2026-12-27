@@ -17,12 +17,19 @@ type message struct {
 type store struct {
 	mu    sync.Mutex
 	boxes map[string]message
-	max   int
-	now   func() time.Time
+	// watchers are the open connections that wait for news about a mailbox.
+	watchers map[string]map[*watcher]struct{}
+	max      int
+	now      func() time.Time
 }
 
 func newStore(max int, now func() time.Time) *store {
-	return &store{boxes: make(map[string]message), max: max, now: now}
+	return &store{
+		boxes:    make(map[string]message),
+		watchers: make(map[string]map[*watcher]struct{}),
+		max:      max,
+		now:      now,
+	}
 }
 
 func (s *store) put(address string, body []byte, ttl time.Duration) error {
@@ -32,12 +39,17 @@ func (s *store) put(address string, body []byte, ttl time.Duration) error {
 		return errFull
 	}
 	s.boxes[address] = message{body, s.now().Add(ttl)}
+	s.tell(address)
 	return nil
 }
 
 func (s *store) get(address string) ([]byte, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.read(address)
+}
+
+func (s *store) read(address string) ([]byte, bool) {
 	m, ok := s.boxes[address]
 	if !ok || !s.now().Before(m.expires) {
 		return nil, false
@@ -48,7 +60,17 @@ func (s *store) get(address string) ([]byte, bool) {
 func (s *store) remove(address string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, exists := s.boxes[address]; !exists {
+		return
+	}
 	delete(s.boxes, address)
+	s.tell(address)
+}
+
+func (s *store) size() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.boxes)
 }
 
 func (s *store) sweep() {
