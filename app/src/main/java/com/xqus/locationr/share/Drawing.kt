@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
@@ -141,19 +142,21 @@ internal class Drawing(
 
   private fun drawCountries(levels: Map<Int, Int>, panel: RectF) {
     canvas.drawRect(panel, fill(Kit.lakeSoft.toArgb()))
-    val middles = levels.keys.mapNotNull { middle(geo.countries[it].shape) }
+    val middles =
+        levels.keys
+            .mapNotNull { middle(geo.countries[it].shape) }
+            .map { (latitude, longitude) -> EqualEarth.x(latitude, longitude) to EqualEarth.y(latitude) }
     val area =
         MapArea.entries.firstOrNull { area ->
           area != MapArea.World &&
-              middles.all { (latitude, longitude) ->
-                val x = EqualEarth.x(latitude, longitude)
-                val y = EqualEarth.y(latitude)
-                x in area.box.left..area.box.right && y in area.box.top..area.box.bottom
-              }
+              middles.all { (x, y) -> x in area.box.left..area.box.right && y in area.box.top..area.box.bottom }
         } ?: MapArea.World
-    val box = area.box
+    val box = if (area == MapArea.World) around(middles, area.box) else area.box
     val scale = min(panel.width() / box.width, panel.height() / box.height)
-    val place = placement(box.center.x, box.center.y, scale, panel)
+    val world = MapArea.World.box
+    val x = within(box.center.x, panel.width() / scale / 2, world.left, world.right)
+    val y = within(box.center.y, panel.height() / scale / 2, world.top, world.bottom)
+    val place = placement(x, y, scale, panel)
     val border = line(Kit.surfaceRaised.toArgb(), if (area == MapArea.World) 0.3f else 0.75f)
     CountryPaths(geo).paths.forEachIndexed { index, path ->
       val placed = Path(path.asAndroidPath()).apply { transform(place) }
@@ -163,6 +166,23 @@ internal class Drawing(
       canvas.drawPath(placed, border)
     }
   }
+
+  /** The part of the [world] with these places. Much of it is empty sea, and a tall card has no room for that. */
+  private fun around(places: List<Pair<Float, Float>>, world: Rect): Rect {
+    if (places.isEmpty()) return world
+    val margin = world.width / 9
+    return Rect(
+            places.minOf { it.first } - margin,
+            places.minOf { it.second } - margin,
+            places.maxOf { it.first } + margin,
+            places.maxOf { it.second } + margin,
+        )
+        .intersect(world)
+  }
+
+  /** Moves the [middle] of what is shown, so that as little as possible is beyond the edges of the world. */
+  private fun within(middle: Float, half: Float, from: Float, to: Float): Float =
+      if (2 * half >= to - from) (from + to) / 2 else middle.coerceIn(from + half, to - half)
 
   /** The middle of a country's largest piece. Its islands can be far away. */
   private fun middle(shape: Shape): Pair<Double, Double>? {
