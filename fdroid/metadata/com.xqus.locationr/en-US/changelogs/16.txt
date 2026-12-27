@@ -1,0 +1,7 @@
+• One bar on top of the map for the period, distances and hotspots
+• Quieter peaks, shown wherever you move the map
+• Clearer markers for you and your friends
+• Places: Peaks, Countries and Cities. Tap a country to see its cities
+• Friend details: battery, speed, heading, height and network
+• The notification lists who can see you and switches mode
+• Zones are now under Share

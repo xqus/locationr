@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.xqus.locationr.R
+import com.xqus.locationr.geo.Continent
 import com.xqus.locationr.geo.Geo
 import com.xqus.locationr.geo.Shape
 import kotlin.math.asin
@@ -48,9 +50,15 @@ object EqualEarth {
   private const val A4 = 0.003796
 }
 
-enum class MapArea(west: Double, south: Double, east: Double, north: Double) {
-  Europe(-11.0, 35.0, 33.0, 71.5),
-  World(-180.0, -56.0, 180.0, 80.0);
+/** A part of the world to show, without the islands that are far out. */
+enum class MapArea(val label: Int, west: Double, south: Double, east: Double, north: Double) {
+  World(R.string.world, -180.0, -56.0, 180.0, 80.0),
+  Europe(R.string.europe, -11.0, 35.0, 33.0, 71.5),
+  Asia(R.string.asia, 34.0, -10.0, 146.0, 55.0),
+  Africa(R.string.africa, -18.0, -35.0, 52.0, 38.0),
+  NorthAmerica(R.string.north_america, -168.0, 7.0, -52.0, 72.0),
+  SouthAmerica(R.string.south_america, -82.0, -56.0, -34.0, 13.0),
+  Oceania(R.string.oceania, 112.0, -48.0, 180.0, 5.0);
 
   val box =
       listOf(south, (south + north) / 2, 0.0.coerceIn(south, north), north).let { latitudes ->
@@ -61,6 +69,18 @@ enum class MapArea(west: Double, south: Double, east: Double, north: Double) {
             EqualEarth.y(south),
         )
       }
+
+  companion object {
+    fun of(continent: Continent) =
+        when (continent) {
+          Continent.Africa -> Africa
+          Continent.Asia -> Asia
+          Continent.Europe -> Europe
+          Continent.NorthAmerica -> NorthAmerica
+          Continent.SouthAmerica -> SouthAmerica
+          Continent.Oceania -> Oceania
+        }
+  }
 }
 
 /** Every country's outline, projected. */
@@ -89,16 +109,14 @@ fun WorldMap(geo: Geo, levels: Map<Int, Int>, area: MapArea, description: String
   val shape = RoundedCornerShape(20.dp)
   Canvas(
       Modifier.fillMaxWidth()
-          .aspectRatio(if (area == MapArea.World) 1.9f else 1f)
+          .aspectRatio((area.box.width / area.box.height).coerceIn(0.9f, 1.9f))
           .clip(shape)
           .background(Kit.lakeSoft)
           .border(1.dp, Kit.line, shape)
           .semantics { contentDescription = description },
   ) {
     val box = area.box
-    val scale =
-        if (area == MapArea.World) minOf(size.width / box.width, size.height / box.height)
-        else maxOf(size.width / box.width, size.height / box.height)
+    val scale = minOf(size.width / box.width, size.height / box.height)
     withTransform({
       translate(size.width / 2 - box.center.x * scale, size.height / 2 - box.center.y * scale)
       scale(scale, scale, Offset.Zero)

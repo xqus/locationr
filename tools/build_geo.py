@@ -34,6 +34,18 @@ COUNTED = set(
     SD SR SE CH SY TJ TZ TH TL TG TO TT TN TR TM TV UG UA AE GB US UY UZ VU VE VN YE ZM ZW VA PS""".split()
 )
 
+# In the order of com.xqus.locationr.geo.Continent. 0 is none, for Antarctica.
+CONTINENTS = ["", "Africa", "Asia", "Europe", "North America", "South America", "Oceania"]
+
+
+def continent_of(properties):
+    """Natural Earth has some islands in the open ocean, but their region says where they belong."""
+    for value in (properties.get("CONTINENT"), properties.get("REGION_UN"), properties.get("region")):
+        if value in CONTINENTS[1:]:
+            return CONTINENTS.index(value)
+    return 0
+
+
 # De syv fjell. Heights from Bergen kommune:
 # bergen.kommune.no/omkommunen/fakta-om-bergen/kuriosa/bergens-fjell-hvor-hoye-er-de
 # Positions from Wikipedia, and Fløyfjellet from GeoNames.
@@ -152,11 +164,11 @@ def main():
     raw.sort(key=lambda item: (item[0]["TYPE"] in ("Dependency", "Indeterminate"), item[0]["NAME_LONG"]))
     regions = features(sources / "ne_10m_admin_1_states_provinces.json")
     known = {p["ADM0_A3"] for p, _ in raw}
-    names = [(p["ADM0_A3"], p["ISO_A2_EH"], p["SOV_A3"], p["NAME_LONG"], p["CONTINENT"], g) for p, g in raw]
+    names = [(p["ADM0_A3"], p["ISO_A2_EH"], p["SOV_A3"], p["NAME_LONG"], continent_of(p), g) for p, g in raw]
     for p, _ in regions:
         if p["adm0_a3"] not in known and p["iso_a2"] in COUNTED:
             known.add(p["adm0_a3"])
-            names.append((p["adm0_a3"], p["iso_a2"], p["adm0_a3"], p["admin"], "", None))
+            names.append((p["adm0_a3"], p["iso_a2"], p["adm0_a3"], p["admin"], continent_of(p), None))
     index = {row[0]: i for i, row in enumerate(names)}
     iso_index = {}
     for i, row in enumerate(names):
@@ -174,6 +186,7 @@ def main():
         w.text(name)
         w.text(iso if len(iso) == 2 else "")
         w.uint(belongs + 1)
+        w.uint(continent)
         w.shape(simplified(geometry, 0.04) if geometry is not None else None)
     (output / "countries.bin").write_bytes(w.out)
     norge = index["NOR"]

@@ -57,6 +57,40 @@ class ProtocolTest {
   }
 
   @Test
+  fun `the details are those of the test vector`() {
+    val bytes = hex(
+        "0100000c000001a2ae5c1500000001a2ae5c1cd0000001a2ae930380404e3278" +
+            "6c22680a40154db8bac710cb4002003100d5066a020000000000000000000000",
+    )
+    val position = LivePosition.decode(bytes)!!
+    assertEquals(
+        PhoneDetails(63, PhoneDetails.Power.Charging, 4.8, 212, 642, PhoneDetails.Network.Mobile),
+        position.details,
+    )
+    assertArrayEquals(bytes, position.encode())
+  }
+
+  @Test
+  fun `an older version has no details, and strange ones are left out`() {
+    val old = hex(plain)
+    assertEquals(PhoneDetails(), LivePosition.decode(old)!!.details)
+    val strange = old.clone().also { it.fill(-1, 44, 64) }
+    val details = LivePosition.decode(strange)!!.details
+    assertNull(details.batteryPercent)
+    assertNull(details.power)
+    assertNull(details.course)
+    assertNull(details.network)
+  }
+
+  @Test
+  fun `a slow phone sends no course`() {
+    val slow = LivePosition.decode(hex(plain))!!.copy(details = PhoneDetails(speedKmh = 3.5, course = 90))
+    val read = LivePosition.decode(slow.encode())!!.details
+    assertEquals(3.5, read.speedKmh!!, 0.0)
+    assertNull(read.course)
+  }
+
+  @Test
   fun `a changed, foreign or cut message is refused`() {
     val channels = Protocol.channels(bob, alice.publicKey)
     val changed = hex(message).also { it[40] = (it[40] + 1).toByte() }

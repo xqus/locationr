@@ -21,29 +21,41 @@ internal class Pills(private val context: Context) {
         textSize = 11 * density
       }
 
-  fun draw(text: String): Bitmap = draw(text, null, 22, Kit.ink)
+  fun draw(text: String): Bitmap = draw(text, null, 22, Kit.ink, Kit.ink)
 
-  /** How many peaks lie here. */
-  fun peaks(count: Int): Bitmap = draw("$count", context.getDrawable(R.drawable.ic_peak_unreached), 26, Kit.inkMuted)
+  /**
+   * How many peaks lie here, and before that in gold how many of them were reached, such as "1/8". Its edge is pale,
+   * because the peaks are only a background.
+   */
+  fun peaks(count: Int, reached: Int): Bitmap =
+      if (reached == 0) {
+        draw("$count", context.getDrawable(R.drawable.ic_peak_unreached), 22, Kit.inkMuted, Kit.line)
+      } else {
+        val icon = context.getDrawable(R.drawable.ic_peak_reached)
+        draw("/$count", icon, 22, Kit.inkMuted, Kit.line, gold = "$reached")
+      }
 
-  private fun draw(text: String, icon: Drawable?, heightDp: Int, ink: Color): Bitmap {
+  private fun draw(text: String, icon: Drawable?, heightDp: Int, ink: Color, border: Color, gold: String = ""): Bitmap {
     val height = heightDp * density
     val end = 9 * density
     val start = if (icon == null) end else (5 + ICON_DP + 3) * density
-    val width = start + paint.measureText(text) + end
+    val width = start + paint.measureText(gold + text) + end
     val bitmap = Bitmap.createBitmap(ceil(width).toInt(), ceil(height).toInt(), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val edge = density / 2
     paint.color = Kit.surfaceRaised.toArgb()
     paint.style = Paint.Style.FILL
     canvas.drawRoundRect(edge, edge, width - edge, height - edge, height / 2, height / 2, paint)
-    paint.color = Kit.lineStrong.toArgb()
+    paint.color = border.toArgb()
     paint.style = Paint.Style.STROKE
     paint.strokeWidth = density
     canvas.drawRoundRect(edge, edge, width - edge, height - edge, height / 2, height / 2, paint)
-    paint.color = ink.toArgb()
     paint.style = Paint.Style.FILL
-    canvas.drawText(text, start, height / 2 - (paint.ascent() + paint.descent()) / 2, paint)
+    val baseline = height / 2 - (paint.ascent() + paint.descent()) / 2
+    paint.color = GOLD.toArgb()
+    canvas.drawText(gold, start, baseline, paint)
+    paint.color = ink.toArgb()
+    canvas.drawText(text, start + paint.measureText(gold), baseline, paint)
     if (icon != null) {
       val size = (ICON_DP * density).roundToInt()
       val left = (5 * density).roundToInt()
@@ -56,6 +68,9 @@ internal class Pills(private val context: Context) {
   }
 
   private companion object {
-    const val ICON_DP = 14
+    const val ICON_DP = 12
+
+    /** As dark as it must be to read small letters, and still gold. */
+    val GOLD = Color(0xFF946200)
   }
 }

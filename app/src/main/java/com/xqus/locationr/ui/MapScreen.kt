@@ -2,11 +2,15 @@ package com.xqus.locationr.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -23,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +40,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +55,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.Grid
@@ -83,7 +92,8 @@ private enum class Period(val label: Int) {
 
 /**
  * @param peak to be shown first, larger than the others
- * @param onMountains opens the list of mountains
+ * @param wantsFriends true to open the friends, as the notification does
+ * @param onPeaks opens the list of peaks
  * @param onDay opens a day of the timeline
  */
 @Composable
@@ -92,7 +102,9 @@ fun MapScreen(
     access: LocationAccess,
     friends: Friends,
     peak: Peak?,
-    onMountains: () -> Unit,
+    wantsFriends: Boolean,
+    onFriendsShown: () -> Unit,
+    onPeaks: () -> Unit,
     onDay: (LocalDate) -> Unit,
     onLock: () -> Unit,
     onDeleteEverything: () -> Unit,
@@ -104,6 +116,13 @@ fun MapScreen(
   var showAbout by remember { mutableStateOf(false) }
   var showFriends by remember { mutableStateOf(false) }
   var friendsStart by remember { mutableStateOf<FriendStart?>(null) }
+  LaunchedEffect(wantsFriends) {
+    if (wantsFriends) {
+      friendsStart = null
+      showFriends = true
+      onFriendsShown()
+    }
+  }
   /** The id of the friend who was tapped on the map. */
   var tapped by remember { mutableStateOf<String?>(null) }
   /** The index of the peak that was tapped on the map. */
@@ -117,23 +136,26 @@ fun MapScreen(
 
   var period by remember { mutableStateOf(Period.Today) }
   var summary by remember { mutableStateOf<Summary?>(null) }
-  LaunchedEffect(history.points, history.isRead, period) {
-    if (!history.isRead) return@LaunchedEffect
-    summary =
-        withContext(Dispatchers.Default) {
-          val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
-          Tracks.summarize(history.points, period.startMillis(), now)
-        }
+  LaunchedEffect(history, period) {
+    history.eachPoints { points ->
+      summary =
+          withContext(Dispatchers.Default) {
+            val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
+            Tracks.summarize(points, period.startMillis(), now)
+          }
+    }
   }
   val hotspots by
-      produceState<Hotspots?>(null, history.points, history.isRead, history.geo, history.zones, period, showsHotspots) {
+      produceState<Hotspots?>(null, history, history.geo, history.zones, period, showsHotspots) {
         val geo = history.geo
-        if (!showsHotspots || !history.isRead || geo == null) return@produceState
-        value =
-            withContext(Dispatchers.Default) {
-              val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
-              Hotspots.of(history.points, geo, now, from = period.startMillis(), zones = history.zones.orEmpty())
-            }
+        if (!showsHotspots || geo == null) return@produceState
+        history.eachPoints { points ->
+          value =
+              withContext(Dispatchers.Default) {
+                val now = System.currentTimeMillis().takeIf { Recorder.recording.value }
+                Hotspots.of(points, geo, now, from = period.startMillis(), zones = history.zones.orEmpty())
+              }
+        }
       }
   val insights = history.insights
   val ofHistory =
@@ -143,9 +165,10 @@ fun MapScreen(
       }
   val here = rememberHere(history, access)
   val peakPins =
-      remember(history.geo, insights, here, peak) {
+      remember(history.geo, insights, peak) {
         val geo = history.geo
-        if (geo == null || insights == null) emptyList() else peakPins(geo, insights, here, peak)
+        if (geo == null || insights == null) null
+        else PeakPins(geo.peaks, insights.peaks.keys, geo.peaks.indexOf(peak).takeIf { it >= 0 })
       }
   val content =
       remember(ofHistory, friendPins, peakPins, focus, history.zones, peak) {
@@ -166,7 +189,7 @@ fun MapScreen(
     TrackMap(
         content = content,
         ready = peak != null || if (showsHotspots) hotspots != null else summary != null,
-        insets = MapInsets(top = 160.dp, bottom = 260.dp, side = 96.dp),
+        insets = MapInsets(top = 120.dp, bottom = 260.dp, side = 96.dp),
         modifier = Modifier.fillMaxSize(),
         fitKey = showsHotspots to focus?.second,
         showPosition = access.isGranted,
@@ -176,25 +199,22 @@ fun MapScreen(
         onFailed = { mapFailed = it },
     )
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp, 16.dp, 16.dp, NAV_SPACE - 8.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp, 8.dp, 16.dp, NAV_SPACE - 8.dp),
         Arrangement.SpaceBetween,
     ) {
       Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth()) {
-          Box(Modifier.align(Alignment.CenterStart)) { ModeButton(access) }
-          Box(Modifier.align(Alignment.Center)) { PeriodButton(period) { period = it } }
-          Box(Modifier.align(Alignment.CenterEnd)) {
-            HotspotsButton(showsHotspots) { showsHotspots = it }
-          }
+        TopBar {
+          PeriodButton(period) { period = it }
+          VerticalDivider(Modifier.height(24.dp), color = Kit.lineStrong)
+          Box(Modifier.weight(1f)) { if (showsHotspots) MostTime(hotspots) else Distances(summary) }
+          HotspotsButton(showsHotspots) { showsHotspots = it }
         }
         if (mapFailed) FloatingCard { Text(stringResource(R.string.map_failed), style = Kit.body) }
         if (access.needsAttention) FloatingCard { RecordingNotice(access) }
       }
       Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.End) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
-          Box(Modifier.weight(1f)) {
-            FloatingCard { if (showsHotspots) TimeSpent(hotspots) else Distances(summary) }
-          }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) {
+          ModeButton(access)
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val relay = relayStats(friends)?.takeIf { it.isKnown }
             val hasNews = friends.requests.isNotEmpty() || friends.all.any { it.isNote }
@@ -250,14 +270,15 @@ fun MapScreen(
           geo,
           insights,
           index,
+          isListed = index in listedPeaks(geo, insights, here),
           access,
           onHike = {
             tappedPeak = null
             onDay(it)
           },
-          onMountains = {
+          onPeaks = {
             tappedPeak = null
-            onMountains()
+            onPeaks()
           },
           onClose = { tappedPeak = null },
       )
@@ -333,27 +354,40 @@ private fun FloatingCard(content: @Composable ColumnScope.() -> Unit) =
       Column(Modifier.padding(12.dp, 8.dp), Arrangement.spacedBy(4.dp), content = content)
     }
 
+/** What the map shows, and for which period. */
+@Composable
+private fun TopBar(content: @Composable RowScope.() -> Unit) =
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = Kit.surfaceRaised,
+        border = BorderStroke(1.dp, Kit.lineStrong),
+        shadowElevation = 4.dp,
+    ) {
+      Row(
+          Modifier.heightIn(min = 52.dp).padding(start = 8.dp, end = 4.dp),
+          Arrangement.spacedBy(8.dp),
+          Alignment.CenterVertically,
+          content,
+      )
+    }
+
 /** Shows the period of the map. A tap opens a dialog with the others. */
 @Composable
 private fun PeriodButton(selected: Period, onSelect: (Period) -> Unit) {
   var isOpen by remember { mutableStateOf(false) }
   val description = stringResource(R.string.period_button, stringResource(selected.label))
-  Surface(
-      { isOpen = true },
-      Modifier.semantics { contentDescription = description },
-      shape = CircleShape,
-      color = Kit.surfaceRaised,
-      border = BorderStroke(1.dp, Kit.line),
-      shadowElevation = 4.dp,
+  Row(
+      Modifier.clip(CircleShape)
+          .clickable(role = Role.Button) { isOpen = true }
+          .height(48.dp)
+          .padding(horizontal = 8.dp)
+          .clearAndSetSemantics { contentDescription = description },
+      Arrangement.spacedBy(4.dp),
+      Alignment.CenterVertically,
   ) {
-    Row(
-        Modifier.height(48.dp).padding(start = 18.dp, end = 12.dp).clearAndSetSemantics {},
-        Arrangement.spacedBy(6.dp),
-        Alignment.CenterVertically,
-    ) {
-      Text(stringResource(selected.label), style = Kit.label, maxLines = 1)
-      Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(18.dp).rotate(90f), Kit.inkMuted)
-    }
+    Text(stringResource(selected.label), style = Kit.label, maxLines = 1)
+    Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(16.dp).rotate(90f), Kit.inkMuted)
   }
   if (!isOpen) return
 
@@ -388,17 +422,11 @@ private fun PeriodButton(selected: Period, onSelect: (Period) -> Unit) {
 
 /** Off shows the routes, on shows where the time was spent. */
 @Composable
-private fun HotspotsButton(isOn: Boolean, onChange: (Boolean) -> Unit) {
-  Surface(
-      isOn,
-      onChange,
-      Modifier.size(48.dp).semantics { role = Role.Switch },
-      shape = CircleShape,
-      color = if (isOn) Kit.summitSoft else Kit.surfaceRaised,
-      border = BorderStroke(1.dp, if (isOn) Kit.summitInk else Kit.line),
-      shadowElevation = 4.dp,
-  ) {
-    Box(contentAlignment = Alignment.Center) {
+private fun HotspotsButton(isOn: Boolean, onChange: (Boolean) -> Unit) =
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).toggleable(isOn, role = Role.Switch, onValueChange = onChange),
+        Alignment.Center,
+    ) {
       Icon(
           painterResource(if (isOn) R.drawable.ic_hotspots_on else R.drawable.ic_hotspots),
           stringResource(R.string.show_hotspots),
@@ -406,54 +434,74 @@ private fun HotspotsButton(isOn: Boolean, onChange: (Boolean) -> Unit) {
           Color.Unspecified,
       )
     }
-  }
-}
+
+private val barData = Kit.data.copy(fontSize = 12.sp)
+
+@Composable
+private fun BarNote(text: Int) =
+    Text(stringResource(text), style = Kit.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
 /** The legend of the lines on the map, with how far each kind goes. */
 @Composable
 private fun Distances(summary: Summary?) {
   val recording by Recorder.recording.collectAsStateWithLifecycle()
   if (summary == null || summary.legs.isEmpty()) {
-    Text(stringResource(if (recording) R.string.recording_first else R.string.nothing_yet), style = Kit.caption)
+    BarNote(
+        when {
+          summary == null -> R.string.working
+          recording -> R.string.recording_first
+          else -> R.string.nothing_yet
+        },
+    )
     return
   }
-  Distance(R.string.on_foot, summary.footMeters, Kit.trail, isDashed = false)
-  Distance(R.string.travelled, summary.vehicleMeters, Kit.voyage, isDashed = true)
+  // Below each other where large letters leave no room for both.
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Distance(R.string.on_foot, summary.footMeters, Kit.trail, isDashed = false)
+    Distance(R.string.travelled, summary.vehicleMeters, Kit.voyage, isDashed = true)
+  }
 }
 
 @Composable
-private fun Distance(label: Int, meters: Double, color: Color, isDashed: Boolean) =
-    Row(
-        Modifier.semantics(mergeDescendants = true) {},
-        Arrangement.spacedBy(8.dp),
-        Alignment.CenterVertically,
-    ) {
-      Canvas(Modifier.size(22.dp, 3.dp)) {
-        drawLine(
-            color,
-            center.copy(x = 0f),
-            center.copy(x = size.width),
-            size.height,
-            pathEffect = if (isDashed) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.5.dp.toPx())) else null,
-        )
-      }
-      Text(stringResource(label), style = Kit.caption)
-      Text(Tracks.formatDistance(meters), style = Kit.data)
+private fun Distance(label: Int, meters: Double, color: Color, isDashed: Boolean) {
+  val distance = Tracks.formatDistance(meters)
+  val description = "${stringResource(label)} $distance"
+  Row(
+      Modifier.clearAndSetSemantics { contentDescription = description },
+      Arrangement.spacedBy(6.dp),
+      Alignment.CenterVertically,
+  ) {
+    Canvas(Modifier.size(16.dp, 3.dp)) {
+      drawLine(
+          color,
+          center.copy(x = 0f),
+          center.copy(x = size.width),
+          size.height,
+          pathEffect = if (isDashed) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 2.dp.toPx())) else null,
+      )
     }
+    Text(distance, style = barData, maxLines = 1)
+  }
+}
 
+/** The scale of the squares, and the place with the most time. */
 @Composable
-private fun TimeSpent(hotspots: Hotspots?) {
-  if (hotspots == null || hotspots.squares.isEmpty()) {
-    Text(stringResource(if (hotspots == null) R.string.working else R.string.no_hotspots), style = Kit.caption)
+private fun MostTime(hotspots: Hotspots?) {
+  val top = hotspots?.areas?.firstOrNull()
+  if (top == null) {
+    BarNote(if (hotspots == null) R.string.working else R.string.no_hotspots)
     return
   }
-  for ((name, millis) in hotspots.areas.take(3)) {
-    Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
-      Text(name, Modifier.weight(1f, fill = false), style = Kit.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(Format.duration(millis), style = Kit.data)
-    }
+  Row(
+      Modifier.semantics(mergeDescendants = true) {},
+      Arrangement.spacedBy(8.dp),
+      Alignment.CenterVertically,
+  ) {
+    Box(Modifier.size(44.dp, 6.dp).clip(CircleShape).background(Brush.horizontalGradient(Kit.heat)))
+    val (name, millis) = top
+    Text(name, Modifier.weight(1f, fill = false), style = barData, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(Format.duration(millis), style = barData, maxLines = 1)
   }
-  CoverageScale(stringResource(R.string.less), stringResource(R.string.more), Kit.heat)
 }
 
 @Composable

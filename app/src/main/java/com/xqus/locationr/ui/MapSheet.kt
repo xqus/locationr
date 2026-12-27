@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
@@ -55,17 +57,29 @@ internal fun CloseButton(onClose: () -> Unit) =
     }
 
 @Composable
-internal fun Fact(label: String, value: String, modifier: Modifier) =
+internal fun Fact(
+    label: String,
+    value: String,
+    modifier: Modifier,
+    note: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
+) =
     Column(
         modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(14.dp))
             .background(Kit.surfaceSunken)
-            .padding(12.dp)
+            .padding(12.dp, 8.dp)
             .semantics(mergeDescendants = true) {},
     ) {
       Text(label, style = Kit.caption)
-      Text(value, style = Kit.data.copy(fontSize = 16.sp, lineHeight = 24.sp))
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        leading?.invoke()
+        Text(value, style = Kit.data.copy(fontSize = 16.sp, lineHeight = 24.sp))
+        trailing?.invoke()
+      }
+      if (note != null) Text(note, style = Kit.caption.copy(fontSize = 11.sp, lineHeight = 14.sp))
     }
 
 /** The newest position that Android has. While the map is open it asks for new ones by itself. */

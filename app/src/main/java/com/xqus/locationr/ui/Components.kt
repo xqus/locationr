@@ -296,9 +296,17 @@ fun PlaceRow(
 fun RowDivider() = HorizontalDivider(color = Kit.line)
 
 @Composable
-fun CoverageBar(label: String, percent: Double, detail: String, tone: Tone, modifier: Modifier = Modifier) =
+fun CoverageBar(
+    label: String,
+    percent: Double,
+    detail: String,
+    tone: Tone,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+) =
     Column(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
-      Row {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(painterResource(icon), null, Modifier.padding(end = 6.dp).size(16.dp), tone.ink)
         Text(label, Modifier.weight(1f), style = Kit.label)
         Text(Format.percent(percent), style = Kit.data)
       }
@@ -316,26 +324,10 @@ fun CoverageBar(label: String, percent: Double, detail: String, tone: Tone, modi
     }
 
 @Composable
-fun CoverageRing(percent: Double, label: String, tone: Tone) =
-    Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
-      Box(Modifier.size(168.dp), Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().padding(8.dp)) {
-          val stroke = Stroke(16.dp.toPx(), cap = StrokeCap.Round)
-          drawArc(Kit.surfaceSunken, 0f, 360f, false, style = stroke)
-          if (percent > 0) {
-            drawArc(tone.main, -90f, (percent * 3.6).toFloat().coerceIn(3f, 360f), false, style = stroke)
-          }
-        }
-        Text(Format.percent(percent), style = Kit.headline)
-      }
-      Text(label, style = Kit.label)
-    }
-
-@Composable
-fun CoverageScale(from: String, to: String, colors: List<Color> = Kit.cover) =
+fun CoverageScale(from: String, to: String) =
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(from, Modifier.padding(end = 3.dp), style = Kit.caption)
-      for (color in colors) Box(Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(2.dp)).background(color))
+      for (color in Kit.cover) Box(Modifier.size(14.dp, 10.dp).clip(RoundedCornerShape(2.dp)).background(color))
       Text(to, Modifier.padding(start = 3.dp), style = Kit.caption)
     }
 

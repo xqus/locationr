@@ -162,20 +162,22 @@
     <string name="working">Working it out on your phone.</string>
 
     <string name="show_hotspots">Show hotspots</string>
-    <string name="less">Less</string>
-    <string name="more">More</string>
     <string name="no_hotspots">Places where you spend time show up here.</string>
     <string name="where_you_have_been">Where you have been</string>
     <string name="europe">Europe</string>
+    <string name="asia">Asia</string>
+    <string name="africa">Africa</string>
+    <string name="north_america">North America</string>
+    <string name="south_america">South America</string>
+    <string name="oceania">Oceania</string>
+    <string name="show_world">Show the world</string>
+    <string name="show_area">Show %s</string>
     <string name="world">World</string>
     <string name="world_map_description">Map with %d countries visited</string>
     <string name="none">None</string>
     <string name="most">Most</string>
     <string name="countries">Countries</string>
     <string name="cities">Cities</string>
-    <string name="of_195">of 195</string>
-    <string name="visited">visited</string>
-    <string name="first_visit">First visit %s</string>
     <string name="no_countries">The first country is coloured as soon as a position is recorded.</string>
 
     <string name="nothing_recorded">Nothing recorded</string>
@@ -196,20 +198,10 @@
     <string name="post_found">Post found</string>
     <string name="reached_height">Summit reached, %d m</string>
 
-    <string name="coverage">Coverage</string>
-    <string name="mountains">Mountains</string>
-    <string name="how_much">How much you have covered</string>
-    <string name="country">Country</string>
-    <string name="city">City</string>
-    <string name="no_country">No country yet</string>
-    <string name="no_city">No city yet</string>
-    <string name="kommuner">Kommuner</string>
+    <string name="peaks">Peaks</string>
     <string name="x_of_countries">%d of 195 countries</string>
-    <string name="x_of_fylker">%1$d of %2$d fylker</string>
     <string name="x_of_regions">%1$d of %2$d regions</string>
-    <string name="x_of_kommuner">%1$d of %2$d kommuner</string>
     <string name="x_of_squares">%1$s of %2$s map squares</string>
-    <string name="coverage_note">A city is split into squares of about 324 by 324 m. A square counts when your route touches it.</string>
     <string name="seven_mountains">De syv fjell</string>
     <string name="x_of_seven">%d of 7 summits</string>
     <string name="reached">Reached</string>
@@ -224,12 +216,19 @@
         <item quantity="other">%d summits reached</item>
     </plurals>
     <string name="see_the_hike">See the hike</string>
-    <string name="open_in_mountains">Open in Mountains</string>
+    <string name="open_in_peaks">Open in Peaks</string>
     <string name="meters">%d m</string>
     <string name="about_meters">about %d m</string>
     <string name="no_peaks">Your first summit shows up here when you come within 150 m of its top.</string>
-    <string name="mountains_note">Mountains in Norway only, for now. \"About\" means that the height is read from a rough terrain model.</string>
+    <string name="mountains_note">Peaks in Norway only, for now. \"About\" means that the height is read from a rough terrain model.</string>
     <string name="no_cities">Your first city shows up here once your route touches it.</string>
+    <string name="no_cities_here">No city here yet. It shows up once your route touches it.</string>
+    <string name="show_all_cities">Show the cities of all countries</string>
+    <plurals name="x_cities">
+        <item quantity="one">%d city</item>
+        <item quantity="other">%d cities</item>
+    </plurals>
+    <string name="regions_and_municipalities">%1$d of %2$d regions, %3$d of %4$d municipalities</string>
     <string name="city_map_description">Map of %s with the squares you have visited</string>
     <plurals name="days">
         <item quantity="one">%d day</item>
@@ -440,7 +439,7 @@
     <string name="shares_with_you">Shares with you, %s</string>
     <string name="not_sharing">Not sharing with you</string>
     <string name="share_with">Let %s see where you are</string>
-    <string name="share_note">Recording must be on. Pausing it ends sharing.</string>
+    <string name="share_note">Your friend also sees your battery level, speed, heading, height and if you are on Wi-Fi or a mobile network. Recording must be on. Pausing it ends sharing.</string>
     <string name="share_hour">1 hour</string>
     <string name="share_hours">4 hours</string>
     <string name="share_midnight">Until midnight</string>
@@ -450,9 +449,34 @@
     <string name="friend_seen">Seen %s</string>
     <string name="friend_seen_within">Seen %1$s, within %2$d m</string>
     <string name="from_you">From you</string>
-    <string name="shares_with_you_now">Shares with you</string>
-    <string name="one_position">one position</string>
-    <string name="no_end_set">no end set</string>
+    <string name="movement">Movement</string>
+    <string name="standing_still">Standing still</string>
+    <string name="speed">Speed</string>
+    <string name="km_h">%.1f km/h</string>
+    <string name="heading">Heading</string>
+    <string-array name="compass">
+        <item>N</item>
+        <item>NE</item>
+        <item>E</item>
+        <item>SE</item>
+        <item>S</item>
+        <item>SW</item>
+        <item>W</item>
+        <item>NW</item>
+    </string-array>
+    <string name="battery">Battery</string>
+    <string name="charging">Charging</string>
+    <string name="not_charging">Not charging</string>
+    <string name="battery_full">Full</string>
+    <string name="at_time">at %s</string>
+    <string name="network">Network</string>
+    <string name="wifi">Wi-Fi</string>
+    <string name="mobile">Mobile</string>
+    <string name="friend_app_is_old">%1$s\'s app is an older version, so it sends no battery, speed or heading. They show here once %1$s updates.</string>
+    <string name="you_see_until">You see %1$s until %2$s</string>
+    <string name="you_see_open">You see %s until they stop</string>
+    <string name="you_got_one_position">You got one position from %s</string>
+    <string name="their_sharing">%s\'s sharing with you</string>
     <string name="friend_cannot_see_you">%s can\'t see you</string>
     <string name="your_sharing">Your sharing with %s</string>
     <string name="change">Change</string>
@@ -463,8 +487,6 @@
     <string name="age_now">just now</string>
     <string name="age_minutes">%d min ago</string>
     <string name="age_hours">%d h ago</string>
-    <string name="live_notice_title">Sharing your position with %s</string>
-    <string name="live_notice_text">Until %s, encrypted</string>
     <string name="friends_note">Turning a friend on asks for how long. Turning one off leaves the others as they are.</string>
     <string name="sharing_with_none">You are not sharing with anyone</string>
     <string name="sharing_not_live">You are not sharing live</string>
@@ -476,6 +498,18 @@
     <string name="sees_you">Sees you %s</string>
     <string name="cannot_see_you">Can\'t see you</string>
     <string name="until_time">until %s</string>
+    <string name="pause">Pause</string>
+    <string name="notice_recording">Recording, %s</string>
+    <string name="notice_stored">Stored encrypted on this phone</string>
+    <string name="notice_sharing_one">Sharing your position with %s</string>
+    <string name="notice_sharing_public">Sharing your position</string>
+    <string name="notice_sharing">Sharing with %s</string>
+    <string name="notice_sharing_many">Sharing with %d friends</string>
+    <string name="notice_encrypted">%s, encrypted</string>
+    <string name="notice_next">Next to end: %1$s at %2$s</string>
+    <string name="notice_more">and %d more</string>
+    <string name="notice_nothing">Recording nothing</string>
+    <string name="notice_ended">Sharing with %s has ended</string>
     <string name="until_you_stop">until you stop</string>
     <string name="midnight">midnight</string>
     <string name="got_position">Got one position at %s</string>
@@ -500,7 +534,6 @@
     <string name="friend_shares_until">%1$s shares with you until %2$s</string>
     <string name="friend_shares">%s shares with you</string>
     <string name="friend_sent_once">%s sent you one position</string>
-    <string name="live_notice_open">Until you stop, encrypted</string>
     <string name="map_style">Map source</string>
     <string name="map_style_hint">Use another map server</string>
     <string name="map_style_note">The address of a MapLibre style. Leave it empty for OpenFreeMap. The map changes the next time it opens, and its server can see which areas you look at.</string>

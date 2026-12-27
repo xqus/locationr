@@ -63,10 +63,13 @@ internal class FriendPins(context: Context) {
     val middle = size / 2f
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    paint.color = Kit.surfaceRaised.toArgb()
+    // The pale ring alone would be lost on the light map.
+    paint.color = Kit.ink.toArgb()
     canvas.drawCircle(middle, middle, middle, paint)
+    paint.color = Kit.surfaceRaised.toArgb()
+    canvas.drawCircle(middle, middle, middle - EDGE_DP * density, paint)
     paint.color = friendColor(name).toArgb()
-    canvas.drawCircle(middle, middle, middle - RING_DP * density, paint)
+    canvas.drawCircle(middle, middle, middle - (EDGE_DP + RING_DP) * density, paint)
     paint.color = Color.White.toArgb()
     paint.textSize = LETTER_DP * density
     canvas.drawText(initial(name), middle, middle - (paint.ascent() + paint.descent()) / 2, paint)
@@ -75,7 +78,8 @@ internal class FriendPins(context: Context) {
   }
 
   companion object {
-    private const val SIZE_DP = 36f
+    private const val SIZE_DP = 38.5f
+    private const val EDGE_DP = 1.25f
     private const val RING_DP = 2.5f
     private const val LETTER_DP = 17f
 

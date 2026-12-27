@@ -28,6 +28,12 @@ class OutboxTest {
 
         override fun isWatching() = isWatching
 
+        override fun details(measuredAt: Long) = PhoneDetails(
+            batteryPercent = 82,
+            speedKmh = 14.0,
+            course = 45,
+        )
+
         override fun put(
             relay: String,
             mailbox: ByteArray,
@@ -98,6 +104,32 @@ class OutboxTest {
     assertEquals(4, wakeups)
     assertFalse(puts.first().third.isRepeat)
     assertTrue(puts.drop(1).all { it.third.isRepeat })
+  }
+
+  @Test
+  fun `speed and course are left out of what is old or repeated`() {
+    begin(share("A"))
+    assertEquals(PhoneDetails(82, speedKmh = 14.0, course = 45), puts.single().third.details)
+    pass(HOUR)
+    assertTrue(puts.drop(1).all { it.third.details == PhoneDetails(82) })
+    val old = fix(100.0)
+    now += 3 * MINUTE
+    offer(old)
+    assertFalse(puts.last().third.isRepeat)
+    assertEquals(PhoneDetails(82), puts.last().third.details)
+  }
+
+  @Test
+  fun `the notification lists the first to end first, and those who end together as one`() {
+    val shares = listOf(share("A"), share("B", until = 20), share("C", until = 10), share("D", until = 20))
+    assertEquals(
+        listOf(
+            Notices.Ending(10, listOf("C")),
+            Notices.Ending(20, listOf("B", "D")),
+            Notices.Ending(Share.OPEN_ENDED, listOf("A")),
+        ),
+        Notices.endings(shares),
+    )
   }
 
   @Test

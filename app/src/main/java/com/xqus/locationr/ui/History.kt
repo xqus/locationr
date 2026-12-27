@@ -48,6 +48,13 @@ class History(private val vault: Vault) {
   var insights by mutableStateOf<Insights?>(null)
     internal set
 
+  /**
+   * Calls [use] with the stored positions and again when there are new ones. New positions wait until [use] is done.
+   * If they stopped it instead, a slow phone in Hike mode would never finish.
+   */
+  internal suspend fun eachPoints(use: suspend (List<TrackPoint>) -> Unit) =
+      snapshotFlow { if (isRead) points else null }.conflate().collect { if (it != null) use(it) }
+
   internal suspend fun loadZones() {
     zones = withContext(Dispatchers.IO) { vault.zones() }
   }

@@ -39,5 +39,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/shared_files" />
         </provider>
+        <receiver android:name=".live.NoticeReceiver" android:exported="false" />
     </application>
 </manifest>

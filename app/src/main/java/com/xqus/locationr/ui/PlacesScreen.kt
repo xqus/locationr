@@ -1,38 +1,55 @@
 package com.xqus.locationr.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.City
 import com.xqus.locationr.geo.Geo
-import com.xqus.locationr.geo.Peak
 import com.xqus.locationr.geo.Grid
+import com.xqus.locationr.geo.Peak
 import com.xqus.locationr.geo.Shape
 import com.xqus.locationr.track.CityVisit
 import com.xqus.locationr.track.Insights
@@ -41,17 +58,9 @@ import com.xqus.locationr.track.distanceMeters
 import kotlin.math.cos
 
 enum class Section(val label: Int) {
+  Peaks(R.string.peaks),
   Countries(R.string.countries),
-  Coverage(R.string.coverage),
-  Mountains(R.string.mountains),
   Cities(R.string.cities),
-  Zones(R.string.zones),
-}
-
-private enum class Scope(val label: Int) {
-  World(R.string.world),
-  Country(R.string.country),
-  City(R.string.city),
 }
 
 @Composable
@@ -63,19 +72,34 @@ fun PlacesScreen(
     onPeak: (Peak) -> Unit,
 ) {
   val here = rememberHere(history, access)
-  Page {
-    Segmented(Section.entries.map { it to stringResource(it.label) }, section, onSection)
-    val geo = history.geo
-    val insights = history.insights
-    if (geo == null || insights == null) {
-      EmptyNote(stringResource(R.string.working))
-    } else {
-      when (section) {
-        Section.Countries -> Countries(geo, insights)
-        Section.Coverage -> Coverage(geo, insights, here)
-        Section.Mountains -> Mountains(geo, insights, here, onPeak)
-        Section.Cities -> Cities(geo, insights)
-        Section.Zones -> Zones(history, insights)
+  /** The country that the cities are limited to. */
+  var country by remember { mutableStateOf<Int?>(null) }
+  fun backToCountries() {
+    country = null
+    onSection(Section.Countries)
+  }
+  BackHandler(section == Section.Cities && country != null, ::backToCountries)
+  // A page of its own for each, so that a new one starts at the top.
+  key(section, country) {
+    Page {
+      Segmented(Section.entries.map { it to stringResource(it.label) }, section) {
+        country = null
+        onSection(it)
+      }
+      val geo = history.geo
+      val insights = history.insights
+      if (geo == null || insights == null) {
+        EmptyNote(stringResource(R.string.working))
+      } else {
+        when (section) {
+          Section.Peaks -> Peaks(geo, insights, here, onPeak)
+          Section.Countries ->
+              Countries(geo, insights) {
+                country = it
+                onSection(Section.Cities)
+              }
+          Section.Cities -> Cities(geo, insights, country) { country = null }
+        }
       }
     }
   }
@@ -106,7 +130,7 @@ private const val NEAREST_COUNT = 10
 private fun nearestPeaks(geo: Geo, here: Pair<Double, Double>) =
     geo.nearestPeaks(here.first, here.second, NEAREST_COUNT, NEAR_METERS)
 
-/** All that the page of the mountains lists. */
+/** All that the page of the peaks lists. */
 internal fun listedPeaks(geo: Geo, insights: Insights, here: Pair<Double, Double>?): Set<Int> =
     insights.peaks.keys +
         here?.let { nearestPeaks(geo, it) }.orEmpty().map { it.first } +
@@ -114,138 +138,142 @@ internal fun listedPeaks(geo: Geo, insights: Insights, here: Pair<Double, Double
 
 /** The scratch map: every country with a visit is colored in. */
 @Composable
-private fun Countries(geo: Geo, insights: Insights) {
+private fun Countries(geo: Geo, insights: Insights, onCountry: (Int) -> Unit) {
   Headline(stringResource(R.string.where_you_have_been))
-  var area by remember { mutableStateOf(MapArea.Europe) }
-  Segmented(
-      listOf(
-          MapArea.Europe to stringResource(R.string.europe),
-          MapArea.World to stringResource(R.string.world),
-      ),
-      area,
-  ) {
-    area = it
+  val areas = remember(insights) { visitedAreas(geo, insights) }
+  var picked by remember { mutableStateOf<MapArea?>(null) }
+  val area = picked ?: areas.firstOrNull() ?: MapArea.World
+  when (areas.size) {
+    0 -> Unit
+    1 -> OneArea(areas.single(), area) { picked = it }
+    else -> AreaChips(listOf(MapArea.World) + areas, area) { picked = it }
   }
-  val percents = insights.countries.keys.associateWith { insights.percentOfCountry(geo, it) }
+  val shares = remember(insights) { insights.countries.keys.associateWith { countryShare(geo, insights, it) } }
   // Visited but without regions in the data, such as a small island: the lightest shade.
-  val levels = percents.mapValues { (_, percent) -> Format.level(percent ?: 0.5).coerceAtLeast(1) }
+  val levels = shares.mapValues { (_, share) -> Format.level(share?.percent ?: 0.0).coerceAtLeast(1) }
   val counted = insights.countedCountries(geo).size
   WorldMap(geo, levels, area, stringResource(R.string.world_map_description, counted))
   CoverageScale(stringResource(R.string.none), stringResource(R.string.most))
-  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-    StatTile(
-        stringResource(R.string.countries),
-        "$counted",
-        R.drawable.ic_flag,
-        Tone.Voyage,
-        Modifier.weight(1f),
-        stringResource(R.string.of_195),
-    )
-    StatTile(
-        stringResource(R.string.cities),
-        "${insights.cities.size}",
-        R.drawable.ic_city,
-        Tone.Voyage,
-        Modifier.weight(1f),
-        stringResource(R.string.visited),
-    )
-  }
+  CoverageBar(
+      stringResource(R.string.world),
+      100.0 * counted / COUNTRIES,
+      stringResource(R.string.x_of_countries, counted),
+      Tone.Voyage,
+      icon = R.drawable.ic_globe,
+  )
   if (insights.countries.isEmpty()) {
     EmptyNote(stringResource(R.string.no_countries))
-  } else {
-    KitCard {
-      insights.countries.entries.sortedByDescending { it.value.first }.forEachIndexed { i, (index, visit) ->
-        if (i > 0) RowDivider()
-        PlaceRow(
-            geo.countries[index].name,
-            R.drawable.ic_flag,
-            Tone.Voyage,
-            stringResource(R.string.first_visit, Format.date(visit.first)),
-            percents[index]?.let(Format::percent),
-        )
-      }
+    return
+  }
+  KitCard {
+    val order = compareByDescending<Int> { shares[it]?.percent ?: 0.0 }.thenBy { geo.countries[it].name }
+    insights.countries.keys.sortedWith(order).forEachIndexed { i, index ->
+      if (i > 0) RowDivider()
+      val share = shares[index]
+      val count = insights.cities.keys.count { geo.cities[it].country == index }
+      val cities = if (count == 0) null else pluralStringResource(R.plurals.x_cities, count, count)
+      val regions = share?.let { stringResource(R.string.x_of_regions, it.part, it.total) }
+      PlaceRow(
+          geo.countries[index].name,
+          R.drawable.ic_flag,
+          Tone.Voyage,
+          listOfNotNull(regions, cities).joinToString().ifEmpty { null },
+          share?.percent?.let(Format::percent),
+          onClick = { onCountry(index) },
+      )
     }
   }
 }
 
-/** A share of something, with the count behind it. */
-private class Share(val label: String, val part: Int, val total: Int) {
-  val percent = if (total == 0) 0.0 else 100.0 * part / total
+/** The continents with a visit, the one with the most days first. */
+private fun visitedAreas(geo: Geo, insights: Insights): List<MapArea> =
+    insights.countries.entries
+        .mapNotNull { (index, visit) -> geo.countries[index].continent?.let { it to visit.days } }
+        .groupBy({ it.first }, { it.second })
+        .entries
+        .sortedByDescending { it.value.sum() }
+        .map { MapArea.of(it.key) }
+
+/** With one continent there is nothing to pick but the whole world. */
+@Composable
+private fun OneArea(only: MapArea, shown: MapArea, onPick: (MapArea) -> Unit) {
+  val other = if (shown == MapArea.World) only else MapArea.World
+  Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Text(stringResource(shown.label), style = Kit.label, color = Kit.inkMuted)
+    Text(
+        if (other == MapArea.World) stringResource(R.string.show_world)
+        else stringResource(R.string.show_area, stringResource(other.label)),
+        Modifier.clickable(role = Role.Button) { onPick(other) }.heightIn(min = 48.dp).wrapContentHeight(),
+        style = Kit.label,
+        color = Kit.trail,
+    )
+  }
+}
+
+@Composable
+private fun AreaChips(areas: List<MapArea>, shown: MapArea, onPick: (MapArea) -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), Arrangement.spacedBy(6.dp)) {
+      for (area in areas) {
+        val isShown = area == shown
+        Box(
+            Modifier.clip(CircleShape)
+                .selectable(isShown, role = Role.RadioButton) { onPick(area) }
+                // The chip is lower than what a finger needs.
+                .heightIn(min = 48.dp)
+                .wrapContentHeight()
+                .height(32.dp)
+                .background(if (isShown) Kit.ink else Kit.surfaceRaised, CircleShape)
+                .border(1.dp, if (isShown) Kit.ink else Kit.lineStrong, CircleShape)
+                .padding(horizontal = 12.dp),
+            Alignment.Center,
+        ) {
+          Text(
+              stringResource(area.label),
+              style = Kit.label,
+              color = if (isShown) Kit.surfaceRaised else Kit.ink,
+              maxLines = 1,
+          )
+        }
+      }
+    }
+
+private const val COUNTRIES = 195
+
+private class RegionShare(val part: Int, val total: Int) {
+  val percent = 100.0 * part / total
+}
+
+/** Null when the data has no regions for the country. */
+private fun countryShare(geo: Geo, insights: Insights, country: Int): RegionShare? {
+  val total = geo.regionTotals[country] ?: return null
+  return RegionShare(insights.regions.count { geo.regions[it].country == country && geo.regions[it].counts }, total)
+}
+
+@Composable
+private fun CountryBar(geo: Geo, insights: Insights, country: Int) {
+  val share = countryShare(geo, insights, country) ?: return
+  CoverageBar(
+      geo.countries[country].name,
+      share.percent,
+      if (country == geo.norway) {
+        stringResource(
+            R.string.regions_and_municipalities,
+            share.part,
+            share.total,
+            insights.kommuner.size,
+            geo.kommuner.size,
+        )
+      } else {
+        stringResource(R.string.x_of_regions, share.part, share.total)
+      },
+      Tone.Voyage,
+      icon = R.drawable.ic_flag,
+  )
 }
 
 private fun percentOf(insights: Insights, geo: Geo, city: Int) =
     // The outline is counted by the middle of each square, so a small place can end up a square over.
     (100.0 * insights.cities.getValue(city).cells.size / geo.cities[city].cells).coerceAtMost(100.0)
-
-@Composable
-private fun Coverage(geo: Geo, insights: Insights, here: Pair<Double, Double>?) {
-  var scope by remember { mutableStateOf(Scope.World) }
-  Headline(stringResource(R.string.how_much))
-  Segmented(Scope.entries.map { it to stringResource(it.label) }, scope) { scope = it }
-
-  val world = Share(stringResource(R.string.world), insights.countedCountries(geo).size, 195)
-  val country = insights.countries.maxByOrNull { it.value.days }?.key
-  val countryShare =
-      country?.let { index ->
-        Share(
-            geo.countries[index].name,
-            insights.regions.count { geo.regions[it].country == index && geo.regions[it].counts },
-            geo.regionTotals[index] ?: 0,
-        )
-      }
-  val city = insights.cities.maxByOrNull { it.value.visit.days * 100_000L + it.value.cells.size }?.key
-
-  val shown =
-      when (scope) {
-        Scope.World -> world.label to world.percent
-        Scope.Country -> (countryShare?.label ?: stringResource(R.string.no_country)) to (countryShare?.percent ?: 0.0)
-        Scope.City ->
-            (city?.let { geo.cities[it].name } ?: stringResource(R.string.no_city)) to
-                (city?.let { percentOf(insights, geo, it) } ?: 0.0)
-      }
-  KitCard {
-    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-      CoverageRing(shown.second, shown.first, if (scope == Scope.City) Tone.Trail else Tone.Voyage)
-    }
-  }
-  KitCard {
-    Column(Modifier.padding(16.dp), Arrangement.spacedBy(20.dp)) {
-      CoverageBar(world.label, world.percent, stringResource(R.string.x_of_countries, world.part), Tone.Voyage)
-      if (country != null && countryShare != null && countryShare.total > 0) {
-        val isNorway = country == geo.norway
-        CoverageBar(
-            countryShare.label,
-            countryShare.percent,
-            stringResource(
-                if (isNorway) R.string.x_of_fylker else R.string.x_of_regions,
-                countryShare.part,
-                countryShare.total,
-            ),
-            Tone.Voyage,
-        )
-        if (isNorway) {
-          val kommuner = Share("", insights.kommuner.size, geo.kommuner.size)
-          CoverageBar(
-              stringResource(R.string.kommuner),
-              kommuner.percent,
-              stringResource(R.string.x_of_kommuner, kommuner.part, kommuner.total),
-              Tone.Voyage,
-          )
-        }
-      }
-      if (city != null) {
-        CoverageBar(
-            geo.cities[city].name,
-            percentOf(insights, geo, city),
-            squares(insights.cities.getValue(city).cells.size, geo.cities[city]),
-            Tone.Trail,
-        )
-      }
-      if (showsSeven(geo, insights, here)) SevenBar(geo, insights)
-    }
-  }
-  Text(stringResource(R.string.coverage_note), style = Kit.caption)
-}
 
 @Composable
 private fun squares(seen: Int, city: City) =
@@ -263,8 +291,8 @@ private fun SevenBar(geo: Geo, insights: Insights) {
 }
 
 @Composable
-private fun Mountains(geo: Geo, insights: Insights, here: Pair<Double, Double>?, onPeak: (Peak) -> Unit) {
-  Headline(stringResource(R.string.mountains))
+private fun Peaks(geo: Geo, insights: Insights, here: Pair<Double, Double>?, onPeak: (Peak) -> Unit) {
+  Headline(stringResource(R.string.peaks))
   val reached = insights.peaks.entries.sortedByDescending { it.value }
   val latest = reached.firstOrNull()
   if (latest == null) {
@@ -353,15 +381,21 @@ private fun Ridge() =
     }
 
 @Composable
-private fun Cities(geo: Geo, insights: Insights) {
+private fun Cities(geo: Geo, insights: Insights, country: Int?, onAll: () -> Unit) {
   Headline(stringResource(R.string.cities))
   val cities =
-      insights.cities.entries.sortedWith(
-          compareByDescending<Map.Entry<Int, CityVisit>> { it.value.visit.days }
-              .thenByDescending { it.value.cells.size },
-      )
+      insights.cities.entries
+          .filter { country == null || geo.cities[it.key].country == country }
+          .sortedWith(
+              compareByDescending<Map.Entry<Int, CityVisit>> { it.value.visit.days }
+                  .thenByDescending { it.value.cells.size },
+          )
+  if (country != null) {
+    CountryFilter(geo.countries[country].name, cities.size, onAll)
+    CountryBar(geo, insights, country)
+  }
   if (cities.isEmpty()) {
-    EmptyNote(stringResource(R.string.no_cities))
+    EmptyNote(stringResource(if (country == null) R.string.no_cities else R.string.no_cities_here))
     return
   }
   var picked by remember { mutableStateOf<Int?>(null) }
@@ -395,6 +429,25 @@ private fun Cities(geo: Geo, insights: Insights) {
     }
   }
 }
+
+/** What the cities are limited to, and how many that leaves. */
+@Composable
+private fun CountryFilter(name: String, count: Int, onRemove: () -> Unit) =
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(
+          Modifier.clip(CircleShape)
+              .clickable(onClickLabel = stringResource(R.string.show_all_cities), role = Role.Button, onClick = onRemove)
+              .background(Kit.ink)
+              .heightIn(min = 48.dp)
+              .padding(horizontal = 14.dp),
+          Arrangement.spacedBy(8.dp),
+          Alignment.CenterVertically,
+      ) {
+        Text(name, style = Kit.label, color = Kit.surfaceRaised)
+        Icon(painterResource(R.drawable.ic_close), null, Modifier.size(16.dp), Kit.surfaceRaised)
+      }
+      Text(pluralStringResource(R.plurals.x_cities, count, count), style = Kit.caption)
+    }
 
 /** The city's outline with the squares that were visited. */
 @Composable

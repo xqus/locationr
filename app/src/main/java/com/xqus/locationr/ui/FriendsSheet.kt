@@ -694,5 +694,5 @@ private fun ShareLengths(selected: ShareLength, onSelect: (ShareLength) -> Unit)
 
 private const val HOUR = 60 * 60 * 1000L
 
-private fun midnight(): Long =
+internal fun midnight(): Long =
     LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
