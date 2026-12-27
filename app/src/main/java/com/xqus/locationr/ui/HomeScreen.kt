@@ -54,11 +54,12 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
   val access = rememberLocationAccess()
   val friends = rememberFriends(vault)
   var tab by remember { mutableStateOf(Tab.Map) }
-  var section by remember { mutableStateOf(Section.Countries) }
-  /** Picked in the list of mountains, until the user goes elsewhere. */
+  var section by remember { mutableStateOf(Section.Peaks) }
+  /** Picked in the list of peaks, until the user goes elsewhere. */
   var peak by remember { mutableStateOf<Peak?>(null) }
   /** Picked on the map, until the user goes elsewhere. */
   var day by remember { mutableStateOf<LocalDate?>(null) }
+  var showsZones by remember { mutableStateOf(false) }
   BackHandler(tab != Tab.Map || peak != null) {
     // From a peak back to the list it was picked in.
     tab = if (peak != null) Tab.Places else Tab.Map
@@ -73,9 +74,9 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
               access,
               friends,
               peak,
-              onMountains = {
+              onPeaks = {
                 peak = null
-                section = Section.Mountains
+                section = Section.Peaks
                 tab = Tab.Places
               },
               onDay = {
@@ -96,14 +97,12 @@ fun HomeScreen(vault: Vault, onLock: () -> Unit, onDeleteEverything: () -> Unit)
             tab = Tab.Timeline
           }
       Tab.Share ->
-          ShareScreen(history) {
-            section = Section.Zones
-            tab = Tab.Places
-          }
+          if (showsZones) ZonesScreen(history) { showsZones = false } else ShareScreen(history) { showsZones = true }
     }
     BottomNav(tab, Modifier.align(Alignment.BottomCenter)) {
       peak = null
       day = null
+      showsZones = false
       tab = it
     }
   }

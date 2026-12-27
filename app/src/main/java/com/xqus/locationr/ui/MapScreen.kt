@@ -83,7 +83,7 @@ private enum class Period(val label: Int) {
 
 /**
  * @param peak to be shown first, larger than the others
- * @param onMountains opens the list of mountains
+ * @param onPeaks opens the list of mountains
  * @param onDay opens a day of the timeline
  */
 @Composable
@@ -92,7 +92,7 @@ fun MapScreen(
     access: LocationAccess,
     friends: Friends,
     peak: Peak?,
-    onMountains: () -> Unit,
+    onPeaks: () -> Unit,
     onDay: (LocalDate) -> Unit,
     onLock: () -> Unit,
     onDeleteEverything: () -> Unit,
@@ -255,9 +255,9 @@ fun MapScreen(
             tappedPeak = null
             onDay(it)
           },
-          onMountains = {
+          onPeaks = {
             tappedPeak = null
-            onMountains()
+            onPeaks()
           },
           onClose = { tappedPeak = null },
       )

@@ -45,7 +45,7 @@ internal fun PeakCard(
     access: LocationAccess,
     /** Gets the day when the peak was first reached. */
     onHike: (LocalDate) -> Unit,
-    onMountains: () -> Unit,
+    onPeaks: () -> Unit,
     onClose: () -> Unit,
 ) {
   val peak = geo.peaks[index]
@@ -71,7 +71,7 @@ internal fun PeakCard(
         }
       }
     }
-    PrimaryButton(stringResource(R.string.open_in_mountains), onMountains, Modifier.fillMaxWidth())
+    PrimaryButton(stringResource(R.string.open_in_peaks), onPeaks, Modifier.fillMaxWidth())
   }
 }
 

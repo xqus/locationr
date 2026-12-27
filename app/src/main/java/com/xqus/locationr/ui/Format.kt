@@ -39,9 +39,9 @@ object Format {
   fun level(percent: Double): Int =
       when {
         percent <= 0 -> 0
-        percent < 1 -> 1
-        percent < 5 -> 2
-        percent < 20 -> 3
+        percent < 25 -> 1
+        percent < 50 -> 2
+        percent < 75 -> 3
         else -> 4
       }
 

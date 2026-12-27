@@ -6,8 +6,18 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 
+/** In the order of the data, where 0 is none. */
+enum class Continent {
+  Africa,
+  Asia,
+  Europe,
+  NorthAmerica,
+  SouthAmerica,
+  Oceania,
+}
+
 /** @param counted the index of the country of the 195 that this one counts as, or -1 */
-class Country(val name: String, val iso: String, val counted: Int, val shape: Shape)
+class Country(val name: String, val iso: String, val counted: Int, val continent: Continent?, val shape: Shape)
 
 /** A fylke, state or province. Norwegian ones have no shape here, because the kommuner have it. */
 class Region(val name: String, val country: Int, val counts: Boolean, val shape: Shape)
@@ -98,7 +108,7 @@ class Geo(
         return List(reader.uint()) { reader.item() }
       }
       return Geo(
-          countries = list("countries") { Country(text(), text(), uint() - 1, shape()) },
+          countries = list("countries") { Country(text(), text(), uint() - 1, Continent.entries.getOrNull(uint() - 1), shape()) },
           regions = list("regions") { Region(text(), uint(), uint() == 1, shape()) },
           kommuner = list("kommuner") { Kommune(text(), uint(), shape()) },
           cities =

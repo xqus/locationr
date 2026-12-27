@@ -101,15 +101,19 @@
     <string name="no_hotspots">Places where you spend time show up here.</string>
     <string name="where_you_have_been">Where you have been</string>
     <string name="europe">Europe</string>
+    <string name="asia">Asia</string>
+    <string name="africa">Africa</string>
+    <string name="north_america">North America</string>
+    <string name="south_america">South America</string>
+    <string name="oceania">Oceania</string>
+    <string name="show_world">Show the world</string>
+    <string name="show_area">Show %s</string>
     <string name="world">World</string>
     <string name="world_map_description">Map with %d countries visited</string>
     <string name="none">None</string>
     <string name="most">Most</string>
     <string name="countries">Countries</string>
     <string name="cities">Cities</string>
-    <string name="of_195">of 195</string>
-    <string name="visited">visited</string>
-    <string name="first_visit">First visit %s</string>
     <string name="no_countries">The first country is coloured as soon as a position is recorded.</string>
 
     <string name="nothing_recorded">Nothing recorded</string>
@@ -130,20 +134,10 @@
     <string name="post_found">Post found</string>
     <string name="reached_height">Summit reached, %d m</string>
 
-    <string name="coverage">Coverage</string>
-    <string name="mountains">Mountains</string>
-    <string name="how_much">How much you have covered</string>
-    <string name="country">Country</string>
-    <string name="city">City</string>
-    <string name="no_country">No country yet</string>
-    <string name="no_city">No city yet</string>
-    <string name="kommuner">Kommuner</string>
+    <string name="peaks">Peaks</string>
     <string name="x_of_countries">%d of 195 countries</string>
-    <string name="x_of_fylker">%1$d of %2$d fylker</string>
     <string name="x_of_regions">%1$d of %2$d regions</string>
-    <string name="x_of_kommuner">%1$d of %2$d kommuner</string>
     <string name="x_of_squares">%1$s of %2$s map squares</string>
-    <string name="coverage_note">A city is split into squares of about 324 by 324 m. A square counts when your route touches it.</string>
     <string name="seven_mountains">De syv fjell</string>
     <string name="x_of_seven">%d of 7 summits</string>
     <string name="reached">Reached</string>
@@ -158,12 +152,20 @@
         <item quantity="other">%d summits reached</item>
     </plurals>
     <string name="see_the_hike">See the hike</string>
-    <string name="open_in_mountains">Open in Mountains</string>
+    <string name="open_in_peaks">Open in Peaks</string>
     <string name="meters">%d m</string>
     <string name="about_meters">about %d m</string>
     <string name="no_peaks">Your first summit shows up here when you come within 150 m of its top.</string>
-    <string name="mountains_note">Mountains in Norway only, for now. \"About\" means that the height is read from a rough terrain model.</string>
+    <string name="mountains_note">Peaks in Norway only, for now. \"About\" means that the height is read from a rough terrain model.</string>
     <string name="no_cities">Your first city shows up here once your route touches it.</string>
+    <string name="no_cities_here">No city here yet. It shows up once your route touches it.</string>
+    <string name="show_all_cities">Show the cities of all countries</string>
+    <plurals name="x_cities">
+        <item quantity="one">%d city</item>
+        <item quantity="other">%d cities</item>
+    </plurals>
+    <string name="regions_and_cities">%1$d of %2$d regions, %3$s</string>
+    <string name="regions_and_municipalities">%1$d of %2$d regions, %3$d of %4$d municipalities</string>
     <string name="city_map_description">Map of %s with the squares you have visited</string>
     <plurals name="days">
         <item quantity="one">%d day</item>

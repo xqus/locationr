@@ -1,7 +1,9 @@
 package com.xqus.locationr.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,9 +49,27 @@ import com.xqus.locationr.vault.Zone
 import kotlin.math.cos
 import kotlinx.coroutines.launch
 
+/** Opened from the share cards, because that is where a private zone matters. */
+@Composable
+fun ZonesScreen(history: History, onBack: () -> Unit) {
+  BackHandler(onBack = onBack)
+  Page {
+    Row(
+        Modifier.clickable(role = Role.Button, onClick = onBack).heightIn(min = 48.dp),
+        Arrangement.spacedBy(6.dp),
+        Alignment.CenterVertically,
+    ) {
+      Icon(painterResource(R.drawable.ic_back), null, Modifier.size(18.dp), Kit.trail)
+      Text(stringResource(R.string.tab_share), style = Kit.label, color = Kit.trail)
+    }
+    val insights = history.insights
+    if (insights == null) EmptyNote(stringResource(R.string.working)) else Zones(history, insights)
+  }
+}
+
 /** The zones of the user, on a map and as a list, together with the guessed home and work. */
 @Composable
-fun Zones(history: History, insights: Insights) {
+private fun Zones(history: History, insights: Insights) {
   var open by remember { mutableStateOf<Zone?>(null) }
   open?.let { ZoneSheet(history, it) { open = null } }
   val zones = history.zones.orEmpty()
