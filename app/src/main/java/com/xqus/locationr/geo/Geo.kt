@@ -1,6 +1,5 @@
 package com.xqus.locationr.geo
 
-import com.xqus.locationr.track.distanceMeters
 import java.io.InputStream
 import kotlin.math.cos
 import kotlin.math.floor
@@ -28,17 +27,6 @@ class City(val name: String, val country: Int, val cells: Int, val shape: Shape)
 
 class NamedPlace(val name: String, val latitude: Double, val longitude: Double)
 
-class Peak(
-    val name: String,
-    val latitude: Double,
-    val longitude: Double,
-    val height: Int,
-    /** One of De syv fjell in Bergen. */
-    val isOfSeven: Boolean,
-    /** False when the height was read from a coarse terrain model. */
-    val isExact: Boolean,
-)
-
 /** Where a position is. Indexes into the lists of [Geo]. */
 data class Where(val country: Int, val region: Int, val kommune: Int?)
 
@@ -49,7 +37,6 @@ class Geo(
     val kommuner: List<Kommune>,
     val cities: List<City>,
     val places: List<NamedPlace>,
-    val peaks: List<Peak>,
 ) {
   val norway = countries.indexOfFirst { it.iso == "NO" }
 
@@ -60,7 +47,6 @@ class Geo(
   private val kommuneIndex = ShapeIndex(kommuner.map { it.shape })
   private val cityIndex = ShapeIndex(cities.map { it.shape })
   private val placeIndex = PointIndex(places.map { it.latitude to it.longitude })
-  private val peakIndex = PointIndex(peaks.map { it.latitude to it.longitude })
 
   /** Null at sea. The outlines are a little rough, so close to a coast still counts. */
   fun where(latitude: Double, longitude: Double): Where? {
@@ -90,17 +76,6 @@ class Geo(
             at.kommune?.let { kommuner[it].name } ?: regions[at.region].name
           }
 
-  /** The [count] peaks nearest to a place with their distance in meters, the nearest first. */
-  fun nearestPeaks(latitude: Double, longitude: Double, count: Int, maxMeters: Double): List<Pair<Int, Double>> =
-      peaks.indices
-          .map { it to distanceMeters(latitude, longitude, peaks[it].latitude, peaks[it].longitude) }
-          .filter { it.second <= maxMeters }
-          .sortedBy { it.second }
-          .take(count)
-
-  fun peaksNear(latitude: Double, longitude: Double, meters: Double): List<Int> =
-      peakIndex.within(latitude, longitude, meters).map { it.first }
-
   companion object {
     fun read(open: (String) -> InputStream): Geo {
       fun <T> list(name: String, item: GeoReader.() -> T): List<T> {
@@ -124,14 +99,6 @@ class Geo(
                 val name = text()
                 val (longitude, latitude) = position()
                 NamedPlace(name, latitude, longitude)
-              },
-          peaks =
-              list("peaks") {
-                val name = text()
-                val (longitude, latitude) = position()
-                val height = uint()
-                val flags = uint()
-                Peak(name, latitude, longitude, height, flags and 2 != 0, flags and 1 != 0)
               },
       )
     }
@@ -236,7 +203,7 @@ private class ShapeIndex(private val shapes: List<Shape>) {
 }
 
 /** Finds points by position through buckets of a tenth of a degree. */
-private class PointIndex(private val points: List<Pair<Double, Double>>) {
+internal class PointIndex(private val points: List<Pair<Double, Double>>) {
   private val buckets = points.indices.groupBy { key(tenth(points[it].first), tenth(points[it].second)) }
 
   /** Indexes and distances in meters. [meters] must stay well below a bucket's width. */

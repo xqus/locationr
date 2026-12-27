@@ -73,7 +73,7 @@ class StaysTest {
     val stay = stays(points).first()
     val home = Spot(stay.latitude, stay.longitude, listOf(stay), ZoneOffset.UTC)
     val insights =
-        Insights(listOf(stay), home, null, listOf(home), emptyMap(), emptySet(), emptySet(), emptyMap(), emptyMap())
+        Insights(listOf(stay), home, null, listOf(home), emptyMap(), emptySet(), emptySet(), emptyMap())
     val made = Zone("Home", 0.0, average, 100, isPrivate = true)
     val placed = Zone("Garden", 0.0, average + 20 / PER_DEGREE, 100, isPrivate = true)
 

@@ -1,0 +1,16 @@
+# name: De syv fjell
+# description: The seven mountains around Bergen.
+# kind: peak
+# country: NO
+# words: seven mountains, Bergen, 7-fjellsturen
+# start: on
+# source: Heights from Bergen kommune, positions from Wikipedia and GeoNames.
+# license: CC-BY-SA-4.0
+name,latitude,longitude,height
+Ulriken,60.3775,5.3871,643
+Fløyfjellet,60.3984,5.3449,400
+Løvstakken,60.3609,5.3191,477
+Damsgårdsfjellet,60.3749,5.2928,317
+Lyderhorn,60.3739,5.242,396
+Sandviksfjellet,60.4095,5.3406,417
+Rundemanen,60.4112,5.3614,568

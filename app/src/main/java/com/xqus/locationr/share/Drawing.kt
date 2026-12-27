@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.toArgb
@@ -18,7 +19,8 @@ import com.xqus.locationr.R
 import com.xqus.locationr.geo.City
 import com.xqus.locationr.geo.Geo
 import com.xqus.locationr.geo.Grid
-import com.xqus.locationr.geo.Peak
+import com.xqus.locationr.geo.Kind
+import com.xqus.locationr.geo.Poi
 import com.xqus.locationr.geo.Shape
 import com.xqus.locationr.track.Leg
 import com.xqus.locationr.track.Travel
@@ -26,6 +28,7 @@ import com.xqus.locationr.ui.CountryPaths
 import com.xqus.locationr.ui.EqualEarth
 import com.xqus.locationr.ui.Kit
 import com.xqus.locationr.ui.MapArea
+import com.xqus.locationr.ui.mapIcon
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -45,6 +48,7 @@ internal class Drawing(
   private val left = 16 * unit
   private val right = ShareCard.WIDTH - left
   private val bottom = height - left
+  private val icons = HashMap<Pair<Kind, Boolean>, Drawable>()
 
   fun draw(content: CardContent) {
     canvas.drawColor(tone.background)
@@ -62,7 +66,8 @@ internal class Drawing(
       when (picture) {
         is Picture.Countries -> drawCountries(picture.levels, panel)
         is Picture.OneCity -> drawCity(picture.city, picture.cells, panel)
-        is Picture.Routes -> drawRoutes(picture.legs, picture.peaks, panel)
+        is Picture.Routes -> drawRoutes(picture.legs, picture.places, panel)
+        is Picture.OneList -> drawPlaces(picture.places, panel)
       }
     }
   }
@@ -259,7 +264,7 @@ internal class Drawing(
     canvas.drawPath(outline, line(Kit.lineStrong.toArgb(), 1f))
   }
 
-  private fun drawRoutes(legs: List<Leg>, peaks: List<Peak>, panel: RectF) {
+  private fun drawRoutes(legs: List<Leg>, places: List<Poi>, panel: RectF) {
     canvas.drawRect(panel, fill(tone.panel))
     val points = legs.flatMap { it.points }
     val south = points.minOf { it.latitude }
@@ -303,10 +308,36 @@ internal class Drawing(
       canvas.drawPath(path, paint)
     }
     drawEnds(place, points.first().let { it.latitude to it.longitude }, points.last().let { it.latitude to it.longitude })
-    for (peak in peaks) {
-      val (x, y) = place(peak.latitude, peak.longitude)
-      if (panel.contains(x, y)) drawPeak(x, y)
+    for (poi in places) {
+      val (x, y) = place(poi.latitude, poi.longitude)
+      if (panel.contains(x, y)) drawIcon(poi.kind, isReached = true, x, y, 18 * unit)
     }
+  }
+
+  /** Six in a row, or more and smaller ones for a longer list. */
+  private fun drawPlaces(places: List<Pair<Kind, Boolean>>, panel: RectF) {
+    canvas.drawRect(panel, fill(tone.panel))
+    val inner = RectF(panel).apply { inset(14 * unit, 14 * unit) }
+    fun rows(columns: Int) = (inner.height() / (inner.width() / columns)).toInt()
+    val columns = (6..MOST_COLUMNS).firstOrNull { it * rows(it) >= places.size } ?: MOST_COLUMNS
+    val room = columns * rows(columns)
+    // Of a very long list there is room for a part, and the visited ones must not be the ones left out.
+    val shown = if (places.size <= room) places else places.sortedByDescending { it.second }.take(room)
+    val cell = inner.width() / columns
+    val top = inner.centerY() - cell * ((shown.size + columns - 1) / columns) / 2
+    shown.chunked(columns).forEachIndexed { row, line ->
+      val start = inner.centerX() - cell * line.size / 2
+      line.forEachIndexed { i, (kind, isReached) ->
+        drawIcon(kind, isReached, start + cell * (i + 0.5f), top + cell * (row + 0.5f), cell * 0.75f)
+      }
+    }
+  }
+
+  private fun drawIcon(kind: Kind, isReached: Boolean, x: Float, y: Float, size: Float) {
+    val icon = icons.getOrPut(kind to isReached) { ContextCompat.getDrawable(context, kind.mapIcon(isReached))!! }
+    val half = size / 2
+    icon.setBounds((x - half).toInt(), (y - half).toInt(), (x + half).toInt(), (y + half).toInt())
+    icon.draw(canvas)
   }
 
   private fun drawGrid(panel: RectF) {
@@ -340,28 +371,6 @@ internal class Drawing(
     canvas.drawCircle(endX, endY, 6 * unit, line(tone.ink, 2.5f))
   }
 
-  private fun drawPeak(x: Float, y: Float) {
-    val size = 0.8f * unit
-    val path =
-        Path().apply {
-          moveTo(2f, 20f)
-          lineTo(9f, 6f)
-          lineTo(13f, 13.5f)
-          lineTo(16f, 9f)
-          lineTo(22f, 20f)
-          close()
-          transform(
-              Matrix().apply {
-                setTranslate(-12f, -13f)
-                postScale(size, size)
-                postTranslate(x, y)
-              },
-          )
-        }
-    canvas.drawPath(path, fill(Kit.summit.toArgb()))
-    canvas.drawPath(path, line(Kit.ink.toArgb(), 1.6f))
-  }
-
   private fun fill(ink: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
 
   private fun line(ink: Int, width: Float) =
@@ -391,5 +400,6 @@ internal class Drawing(
   private companion object {
     /** About 300 km. */
     const val FAR_DEGREES = 2.7
+    const val MOST_COLUMNS = 14
   }
 }

@@ -1,0 +1,156 @@
+# name: Landmarks in Norway
+# description: Stave churches, fortresses, lighthouses, viewpoints and other sights.
+# kind: landmark
+# country: NO
+# words: sights, attractions, severdigheter, stavkirke, stave church, fyr, festning, foss, museum, Norge
+# start: on
+# source: Positions from OpenStreetMap contributors, GeoNames and Overture Maps.
+# license: ODbL-1.0
+name,latitude,longitude,within
+Akershus festning,59.90762,10.73667,200
+Aksla utsiktspunkt i Ålesund,62.47443,6.16403,150
+Alnes fyr,62.49025,5.96883,150
+Alta museum,69.94746,23.18693,300
+Andenes fyr,69.32345,16.11730,
+Austrått borg,63.70396,9.74339,150
+Baroniet Rosendal,59.98720,6.02320,300
+Bergen domkirke,60.39385,5.33088,
+Bergenhus festning,60.40023,5.31859,150
+Blaafarveværket,59.91135,9.88775,250
+Borgund stavkirke,61.04720,7.81229,150
+Briksdalsbreen,61.66601,6.89020,700
+Bryggen i Bergen,60.39755,5.32237,
+Christiansholm festning,58.14449,8.00211,
+Dalsnibba,62.04885,7.26931,250
+Det kongelige slott,59.91715,10.72733,150
+Eidsborg stavkirke,59.46457,8.02199,
+Eidsvollsbygningen,60.30072,11.17050,150
+Engabreen,66.68820,13.75668,700
+Fantoft stavkirke,60.33930,5.35328,
+Fisketorget i Bergen,60.39468,5.32432,
+Fjellheisen i Tromsø,69.64107,18.98619,150
+Flesberg stavkirke,59.86272,9.43303,
+Flydalsjuvet,62.09070,7.22209,150
+Flåm stasjon,60.86295,7.11318,150
+Fløibanen,60.39641,5.32857,
+Frammuseet,59.90338,10.69952,
+Fredriksten festning,59.11977,11.39676,200
+Færder fyr,59.02704,10.52404,150
+Gamle bybro i Trondheim,63.42824,10.40135,
+Gamlebyen i Fredrikstad,59.20231,10.95230,300
+Gamlehaugen,60.34272,5.33654,150
+Garmo stavkirke,61.11092,10.47636,
+Gol stavkirke,59.90801,10.68335,75
+Grip stavkirke,63.21972,7.59392,
+Haltdalen stavkirke,63.41789,10.35513,
+Hamardomen,60.79205,11.03830,150
+Hamningberg,70.54114,30.60997,300
+Haraldshaugen,59.42900,5.25885,
+Hedalen stavkirke,60.62247,9.69076,
+Heddal stavkirke,59.57956,9.17629,
+Hegge stavkirke,61.15772,9.02376,
+Henningsvær,68.15181,14.19837,400
+Holmenkollbakken,59.96401,10.67082,250
+Hopperstad stavkirke,61.07748,6.56906,
+Hurtigrutemuseet,68.56945,14.91207,
+Håkonshallen,60.39972,5.31742,75
+Høre stavkirke,61.15317,8.80488,
+Høyjord stavkirke,59.36739,10.12114,
+Ishavskatedralen,69.64803,18.98749,
+Kaupanger stavkirke,61.18420,7.23344,
+Kinnakyrkja,61.56642,4.75762,
+Kistefos,60.22249,10.36976,300
+Kjeragbolten,59.03373,6.59327,150
+Kjosfossen,60.74587,7.13887,250
+Kong Oscar IIs kapell,69.78490,30.81127,150
+Kongsberg sølvgruver,59.63046,9.60080,150
+Kongsvinger festning,60.19933,12.01184,200
+Kristiansand domkirke,58.14612,7.99461,
+Kristiansten festning,63.42685,10.41040,150
+Kråkenes fyr,62.03459,4.98586,150
+Kvernes stavkirke,63.00548,7.72186,
+Langfoss,59.84375,6.33981,400
+Lindesnes fyr,57.98239,7.04757,150
+Lista fyr,58.10920,6.56745,150
+Loen Skylift,61.87479,6.83905,150
+Lofotkatedralen,68.21565,14.48371,
+Lofotr Vikingmuseum,68.24613,13.75856,250
+Lom stavkirke,61.83981,8.56604,
+Lomen stavkirke,61.13485,8.92388,
+Lyngør fyr,58.63581,9.14827,150
+Lysekloster ruiner,60.22753,5.40531,150
+Lysgårdsbakkene,61.12520,10.48702,250
+Låtefoss,59.94760,6.58488,150
+Maihaugen,61.11091,10.47958,300
+Mariakirken i Bergen,60.39891,5.32345,75
+Meridianstøtten i Hammerfest,70.67004,23.66349,150
+Midgard vikingsenter,59.38511,10.46655,150
+Munchmuseet,59.90608,10.75531,
+Munkholmen,63.45146,10.38253,250
+Månafossen,58.85767,6.38368,300
+Narvik krigsmuseum,68.43778,17.42597,
+Nidarosdomen,63.42692,10.39690,150
+Nordkapp,71.17089,25.78325,300
+Nordlyskatedralen,69.96685,23.26942,
+Nore stavkirke,60.16456,9.01025,
+Norsk Bremuseum,61.42324,6.76279,
+Norsk Fiskeværsmuseum på Å,67.88124,12.98175,200
+Norsk Folkemuseum,59.90666,10.68435,250
+Norsk Luftfartsmuseum,67.27651,14.41370,150
+Norsk Oljemuseum,58.97346,5.73481,
+Nusfjord,68.03530,13.34776,250
+Nyksund,68.99553,15.00872,250
+Olavsgruva,62.63087,11.56331,200
+Olavskirken på Avaldsnes,59.35586,5.29167,150
+Ole Bulls villa på Lysøen,60.21098,5.36882,200
+Operahuset i Oslo,59.90759,10.75259,
+Oscarsborg festning,59.67377,10.60654,250
+Oslo domkirke,59.91252,10.74687,
+Oslo rådhus,59.91207,10.73366,
+Polaria,69.64355,18.94994,
+Polarsirkelsenteret,66.55245,15.32289,150
+Preikestolen,58.98614,6.19052,150
+Rampestreken,62.56355,7.69156,150
+Reine,67.93359,13.08837,400
+Reinli stavkirke,60.83142,9.49305,
+Ringebu stavkirke,61.50934,10.17292,
+Ringve musikkmuseum,63.44729,10.45452,150
+Rollag stavkirke,60.02106,9.27318,
+Runde fyr,62.41293,5.58690,200
+Rødven stavkirke,62.62419,7.49371,
+Røldal stavkirke,59.83085,6.82272,
+Røros kirke,62.57738,11.38779,
+Saltstraumen,67.23268,14.61147,400
+Sametinget,69.47136,25.49629,150
+Selje kloster,62.05111,5.29694,200
+Slottsfjellet i Tønsberg,59.27199,10.40420,150
+Snøhetta utsiktspunkt,62.22399,9.49004,150
+Stavanger domkirke,58.96958,5.73342,
+Stegastein,60.90864,7.21177,
+Steilneset minnested,70.36984,31.09637,150
+Steinsdalsfossen,60.37079,6.10289,250
+Stiklestad,63.79692,11.56021,300
+Storseisundbrua på Atlanterhavsveien,63.01690,7.35469,300
+Sverd i fjell,58.94140,5.67134,
+Torghatten,65.39829,12.09072,400
+Torpo stavkirke,60.66404,8.70841,
+Troldhaugen,60.31977,5.33071,150
+Trollstigen,62.45491,7.66760,400
+Trolltunga,60.13296,6.75400,300
+Trollveggen,62.48929,7.76017,300
+Tromsø domkirke,69.64875,18.95678,
+Trondenes kirke,68.82193,16.56293,
+Undredal stavkirke,60.95088,7.10234,
+Urnes stavkirke,61.29812,7.32261,
+Utstein kloster,59.10332,5.59066,150
+Uvdal stavkirke,60.26514,8.83478,
+Vardøhus festning,70.37212,31.09531,200
+Vega verdensarvsenter,65.71383,11.91426,150
+Vemork,59.87132,8.49179,200
+Verdens Ende,59.05832,10.40709,250
+Vestkapp,62.18664,5.12615,300
+Vigelandsanlegget,59.92690,10.70121,250
+Vikingskipet på Hamar,60.79261,11.10046,200
+Vågå kirke,61.87595,9.09767,
+Vøringsfossen,60.42712,7.25123,500
+Øye stavkirke,61.16793,8.40004,

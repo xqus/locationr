@@ -1,5 +1,6 @@
-# Publishes site/ and the F-Droid repository on GitHub Pages:
+# Publishes site/, lists/ and the F-Droid repository on GitHub Pages:
 #   https://xqus.github.io/locationr/             site/
+#   https://xqus.github.io/locationr/lists/       the place lists, which the app downloads
 #   https://xqus.github.io/locationr/fdroid/repo  the APKs from the GitHub releases
 name: Website and F-Droid repository
 
@@ -9,7 +10,7 @@ on:
     types: [edited, unpublished, deleted]
   push:
     branches: [main]
-    paths: [site/**, fdroid/**, .github/workflows/pages.yml]
+    paths: [site/**, lists/**, tools/build_lists.py, fdroid/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions: {}
@@ -62,6 +63,7 @@ jobs:
         run: |
           mkdir -p public/fdroid
           cp -r site/. public/
+          python3 tools/build_lists.py public/lists
           cp -r fdroid/repo public/fdroid/repo
           rm -r public/fdroid/repo/status
       - if: steps.key.outputs.ready

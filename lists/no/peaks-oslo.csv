@@ -1,0 +1,16 @@
+# name: Peaks in Oslo
+# description: Named mountains and hills in Oslo.
+# kind: peak
+# country: NO
+# words: mountains, summits, fjell, topper, Norge
+# start: on
+# source: GeoNames (geonames.org). Heights marked ~ are read from a coarse terrain model.
+# license: CC-BY-4.0
+name,latitude,longitude,height
+Granberget,60.01371,10.82953,~400
+Grefsenkollen,59.95889,10.80338,379
+Grønliåsen,59.82249,10.82508,228
+Haukåsen,59.90399,10.89704,358
+Mellomkollen,60.05061,10.76838,537
+Puttåsen,59.91457,10.89978,363
+Årvollåsen,59.95749,10.83368,362

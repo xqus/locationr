@@ -1,0 +1,40 @@
+# name: Peaks in Akershus
+# description: Named mountains and hills in Akershus.
+# kind: peak
+# country: NO
+# words: mountains, summits, fjell, topper, Norge
+# start: on
+# source: GeoNames (geonames.org). Heights marked ~ are read from a coarse terrain model.
+# license: CC-BY-4.0
+name,latitude,longitude,height
+Barlinderåsen,59.90118,11.03367,398
+Bjørnåsen,59.91876,11.03921,396
+Brunkollen,59.96895,10.53353,414
+Bøsnipa,59.76932,10.46861,168
+Dølefjell,59.97029,10.5572,416
+Engenekollen,59.67661,10.54835,98
+Fjellsjøkampen,60.45953,10.93936,812
+Furukollen,59.73755,10.66314,180
+Furuåsen,59.84587,10.35762,455
+Gravsvollhøgda,59.97063,10.55052,423
+Grosetkollen,59.87128,10.45041,259
+Haugskollen,59.94595,10.46593,387
+Hovifjellet,60.20125,11.22074,~240
+Høgåsen (Ovnerud),59.72635,10.35187,223
+Kantoråsen,59.80237,10.79414,153
+Kjerringhøgda,59.79973,11.0084,349
+Mangfjellet,59.92411,11.73588,~358
+Mistberget,60.37395,11.15748,672
+Mistberget (tower),60.37397,11.15747,664
+Mortvassåsen,59.86255,10.9494,358
+Muserudåsen,59.73354,10.36854,213
+Nordlikampen,60.47444,10.98528,707
+Ramstadslottet,59.90378,11.04085,394
+Ramsås,59.90808,10.42336,420
+Risfjellet,59.9258,10.40317,~403
+Rødåsen,59.76892,10.42477,230
+Sommerfjøstoppen,59.92952,11.63532,392
+Tjuvstuåsen,59.86564,11.06475,340
+TjæregravHdn,59.98887,10.5277,485
+Varden (Håøya),59.68549,10.58249,231
+Verpenåsen,59.67306,10.55844,123

@@ -49,16 +49,14 @@ import com.xqus.locationr.R
 import com.xqus.locationr.geo.City
 import com.xqus.locationr.geo.Geo
 import com.xqus.locationr.geo.Grid
-import com.xqus.locationr.geo.Peak
+import com.xqus.locationr.geo.Poi
 import com.xqus.locationr.geo.Shape
 import com.xqus.locationr.track.CityVisit
 import com.xqus.locationr.track.Insights
-import com.xqus.locationr.track.Tracks
-import com.xqus.locationr.track.distanceMeters
 import kotlin.math.cos
 
 enum class Section(val label: Int) {
-  Peaks(R.string.peaks),
+  Explore(R.string.explore),
   Countries(R.string.countries),
   Cities(R.string.cities),
 }
@@ -69,7 +67,9 @@ fun PlacesScreen(
     access: LocationAccess,
     section: Section,
     onSection: (Section) -> Unit,
-    onPeak: (Peak) -> Unit,
+    explore: Explore,
+    onExplore: (Explore) -> Unit,
+    onPlace: (Poi) -> Unit,
 ) {
   val here = rememberHere(history, access)
   /** The country that the cities are limited to. */
@@ -78,13 +78,19 @@ fun PlacesScreen(
     country = null
     onSection(Section.Countries)
   }
+  BackHandler(section == Section.Explore && explore != Explore.Start) { onExplore(explore.back) }
   BackHandler(section == Section.Cities && country != null, ::backToCountries)
   // A page of its own for each, so that a new one starts at the top.
-  key(section, country) {
+  key(section, country, explore) {
     Page {
       Segmented(Section.entries.map { it to stringResource(it.label) }, section) {
         country = null
+        onExplore(Explore.Start)
         onSection(it)
+      }
+      if (section == Section.Explore) {
+        ExplorePage(history, here, explore, onExplore, onPlace)
+        return@Page
       }
       val geo = history.geo
       val insights = history.insights
@@ -92,7 +98,7 @@ fun PlacesScreen(
         EmptyNote(stringResource(R.string.working))
       } else {
         when (section) {
-          Section.Peaks -> Peaks(geo, insights, here, onPeak)
+          Section.Explore -> Unit
           Section.Countries ->
               Countries(geo, insights) {
                 country = it
@@ -115,26 +121,6 @@ internal fun rememberHere(history: History, access: LocationAccess): Pair<Double
       }
   return fresh ?: history.points.lastOrNull()?.let { it.latitude to it.longitude }
 }
-
-/** De syv fjell matter to someone who is near Bergen or has begun on them. */
-internal fun showsSeven(geo: Geo, insights: Insights, here: Pair<Double, Double>?) =
-    geo.peaks.withIndex().any { (index, peak) ->
-      peak.isOfSeven &&
-          (index in insights.peaks ||
-              (here != null && distanceMeters(here.first, here.second, peak.latitude, peak.longitude) < NEAR_METERS))
-    }
-
-private const val NEAR_METERS = 50_000.0
-private const val NEAREST_COUNT = 10
-
-private fun nearestPeaks(geo: Geo, here: Pair<Double, Double>) =
-    geo.nearestPeaks(here.first, here.second, NEAREST_COUNT, NEAR_METERS)
-
-/** All that the page of the peaks lists. */
-internal fun listedPeaks(geo: Geo, insights: Insights, here: Pair<Double, Double>?): Set<Int> =
-    insights.peaks.keys +
-        here?.let { nearestPeaks(geo, it) }.orEmpty().map { it.first } +
-        (if (showsSeven(geo, insights, here)) geo.peaks.indices.filter { geo.peaks[it].isOfSeven } else emptyList())
 
 /** The scratch map: every country with a visit is colored in. */
 @Composable
@@ -278,107 +264,6 @@ private fun percentOf(insights: Insights, geo: Geo, city: Int) =
 @Composable
 private fun squares(seen: Int, city: City) =
     stringResource(R.string.x_of_squares, Format.count(minOf(seen, city.cells)), Format.count(city.cells))
-
-@Composable
-private fun SevenBar(geo: Geo, insights: Insights) {
-  val reached = insights.peaks.keys.count { geo.peaks[it].isOfSeven }
-  CoverageBar(
-      stringResource(R.string.seven_mountains),
-      100.0 * reached / 7,
-      stringResource(R.string.x_of_seven, reached),
-      Tone.Summit,
-  )
-}
-
-@Composable
-private fun Peaks(geo: Geo, insights: Insights, here: Pair<Double, Double>?, onPeak: (Peak) -> Unit) {
-  Headline(stringResource(R.string.peaks))
-  val reached = insights.peaks.entries.sortedByDescending { it.value }
-  val latest = reached.firstOrNull()
-  if (latest == null) {
-    EmptyNote(stringResource(R.string.no_peaks))
-  } else {
-    val peak = geo.peaks[latest.key]
-    KitCard {
-      Ridge()
-      Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-          Text(peak.name, Modifier.weight(1f), style = Kit.title)
-          Badge(stringResource(R.string.reached), Tone.Summit, R.drawable.ic_check)
-        }
-        Text(peakHeight(peak.height, peak.isExact) + "   " + Format.date(latest.value), style = Kit.data)
-      }
-    }
-  }
-
-  Text(stringResource(R.string.nearest_peaks), style = Kit.title)
-  val nearest = remember(geo, here) { here?.let { nearestPeaks(geo, it) } }
-  when {
-    nearest == null -> EmptyNote(stringResource(R.string.nearest_unknown))
-    nearest.isEmpty() -> EmptyNote(stringResource(R.string.nearest_none))
-    else -> PeakList(geo, insights, nearest.map { it.first }, onPeak) { i -> Tracks.formatDistance(nearest[i].second) }
-  }
-
-  if (showsSeven(geo, insights, here)) {
-    Text(stringResource(R.string.seven_mountains), style = Kit.title)
-    KitCard { Column(Modifier.padding(16.dp)) { SevenBar(geo, insights) } }
-    PeakList(geo, insights, geo.peaks.indices.filter { geo.peaks[it].isOfSeven }, onPeak)
-  }
-
-  if (reached.isNotEmpty()) {
-    Text(stringResource(R.string.your_summits), style = Kit.title)
-    PeakList(geo, insights, reached.map { it.key }, onPeak)
-  }
-  Text(stringResource(R.string.mountains_note), style = Kit.caption)
-}
-
-@Composable
-private fun PeakList(
-    geo: Geo,
-    insights: Insights,
-    peaks: List<Int>,
-    onPeak: (Peak) -> Unit,
-    away: ((Int) -> String)? = null,
-) = KitCard {
-  peaks.forEachIndexed { i, index ->
-    if (i > 0) RowDivider()
-    val peak = geo.peaks[index]
-    val time = insights.peaks[index]
-    val status =
-        if (time != null) stringResource(R.string.reached_on, Format.date(time)) else stringResource(R.string.not_yet)
-    PlaceRow(
-        peak.name,
-        R.drawable.ic_peak,
-        Tone.Summit,
-        if (away == null) status else stringResource(R.string.peak_away, away(i), status),
-        peakHeight(peak.height, peak.isExact),
-        isReached = time != null,
-        onClick = { onPeak(peak) },
-    )
-  }
-}
-
-@Composable
-internal fun peakHeight(meters: Int, isExact: Boolean) =
-    stringResource(if (isExact) R.string.meters else R.string.about_meters, meters)
-
-/** The drawing on top of the latest summit. The same for every mountain. */
-@Composable
-private fun Ridge() =
-    Canvas(Modifier.fillMaxWidth().height(96.dp)) {
-      drawRect(Kit.trailSoft)
-      val heights = listOf(0.2f, 0.3f, 0.48f, 0.4f, 0.65f, 0.9f, 0.7f, 0.45f, 0.55f, 0.3f, 0.2f)
-      val path =
-          Path().apply {
-            moveTo(0f, size.height)
-            heights.forEachIndexed { i, h ->
-              lineTo(size.width * i / (heights.size - 1), size.height * (1 - h))
-            }
-            lineTo(size.width, size.height)
-            close()
-          }
-      drawPath(path, Kit.trail)
-    }
 
 @Composable
 private fun Cities(geo: Geo, insights: Insights, country: Int?, onAll: () -> Unit) {

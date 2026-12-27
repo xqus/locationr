@@ -47,12 +47,7 @@ class Insights(
     val regions: Set<Int>,
     val kommuner: Set<Int>,
     val cities: Map<Int, CityVisit>,
-    /** By index of the peak. */
-    val summits: Map<Int, Visit>,
 ) {
-  /** Peak index to the time it was first reached. */
-  val peaks: Map<Int, Long> = summits.mapValues { it.value.first }
-
   /** The countries of the 195 that were visited. */
   fun countedCountries(geo: Geo): Set<Int> =
       countries.keys.map { geo.countries[it].counted }.filter { it >= 0 }.toSet()
@@ -68,7 +63,6 @@ class Insights(
 
   companion object {
     const val PRIVATE_METERS = 500.0
-    const val PEAK_METERS = 150.0
     private const val SPOT_METERS = 200.0
 
     /** Faster than any train, so in the air. */
@@ -94,11 +88,7 @@ class Insights(
             listOfNotNull(previous?.let { kmh(it, point) }, next?.let { kmh(point, it) })
                 .let { speeds -> speeds.size == 2 && speeds.all { it > FLYING_KMH } }
         if (isFlying) return@forEachIndexed
-        // A road can pass below a summit, so only slow positions reach one.
-        val isSlow = listOfNotNull(previous?.let { kmh(it, point) }, next?.let { kmh(point, it) }).any { it < 15 }
-        seen.add(point.latitude, point.longitude, point.timeMillis, canReachSummit = isSlow)
-        // The middle of a long rest can lie below the summit that was visited during it.
-        if (isSlow) seen.reach(points[i].latitude, points[i].longitude, point.timeMillis)
+        seen.add(point.latitude, point.longitude, point.timeMillis)
         if (next == null) return@forEachIndexed
         val meters = distanceMeters(point, next)
         if (meters > Stays.GAP_METERS || kmh(point, next) > FLYING_KMH) return@forEachIndexed
@@ -109,8 +99,6 @@ class Insights(
               point.latitude + (next.latitude - point.latitude) * part,
               point.longitude + (next.longitude - point.longitude) * part,
               point.timeMillis,
-              // The way between two far positions may go around a mountain, or under it.
-              canReachSummit = meters < 500 && kmh(point, next) < 15,
           )
         }
       }
@@ -125,7 +113,6 @@ class Insights(
           kommuner = seen.kommuner,
           cities =
               seen.cities.mapValues { (city, days) -> CityVisit(days.toVisit(), seen.cityCells.getValue(city)) },
-          summits = seen.peaks.mapValues { it.value.toVisit() },
       )
     }
 
@@ -161,7 +148,7 @@ class Insights(
 
   /** Collects the places along the way. Neighbouring positions share their square's answer. */
   private class Seen(private val geo: Geo, zone: ZoneId) {
-    private class Answer(val where: Where?, val city: Int?, val peaks: List<Int>)
+    private class Answer(val where: Where?, val city: Int?)
 
     private val rules = zone.rules
     private val answers = HashMap<Long, Answer>()
@@ -170,14 +157,12 @@ class Insights(
     val kommuner = HashSet<Int>()
     val cities = HashMap<Int, Days>()
     val cityCells = HashMap<Int, HashSet<Long>>()
-    val peaks = HashMap<Int, Days>()
 
     private fun answer(cell: Long) =
         answers.getOrPut(cell) {
           val y = Grid.centerLatitude(cell)
           val x = Grid.centerLongitude(cell)
-          // The far corner of a square is 230 m from its middle.
-          Answer(geo.where(y, x), geo.cityAt(y, x), geo.peaksNear(y, x, PEAK_METERS + 230))
+          Answer(geo.where(y, x), geo.cityAt(y, x))
         }
 
     private fun HashMap<Int, Days>.note(key: Int, time: Long) =
@@ -187,16 +172,7 @@ class Insights(
           it.last = time
         }
 
-    fun reach(latitude: Double, longitude: Double, time: Long) {
-      for (index in answer(Grid.cell(latitude, longitude)).peaks) {
-        val peak = geo.peaks[index]
-        if (distanceMeters(latitude, longitude, peak.latitude, peak.longitude) <= PEAK_METERS) {
-          peaks.note(index, time)
-        }
-      }
-    }
-
-    fun add(latitude: Double, longitude: Double, time: Long, canReachSummit: Boolean) {
+    fun add(latitude: Double, longitude: Double, time: Long) {
       val cell = Grid.cell(latitude, longitude)
       val answer = answer(cell)
       answer.where?.let {
@@ -208,7 +184,6 @@ class Insights(
         cities.note(it, time)
         cityCells.getOrPut(it) { HashSet() } += cell
       }
-      if (canReachSummit) reach(latitude, longitude, time)
     }
   }
 }

@@ -1,0 +1,15 @@
+# name: Peaks in Vestfold
+# description: Named mountains and hills in Vestfold.
+# kind: peak
+# country: NO
+# words: mountains, summits, fjell, topper, Norge
+# start: on
+# source: GeoNames (geonames.org). Heights marked ~ are read from a coarse terrain model.
+# license: CC-BY-4.0
+name,latitude,longitude,height
+Bærefjell,59.21958,10.29011,~67
+Fillefjell,59.11133,10.07838,~82
+Hoppefjell,59.33333,9.95,~309
+Jordstøyp,59.19068,9.95038,319
+Løkfjellet,59.07896,10.15479,~42
+Vestfjellet,59.57948,9.96285,634

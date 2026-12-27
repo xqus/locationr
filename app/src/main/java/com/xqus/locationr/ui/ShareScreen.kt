@@ -22,15 +22,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +61,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.Geo
+import com.xqus.locationr.geo.Kind
+import com.xqus.locationr.geo.PlaceList
+import com.xqus.locationr.geo.Pois
 import com.xqus.locationr.share.CardContent
 import com.xqus.locationr.share.CardNumber
 import com.xqus.locationr.share.CardShape
@@ -67,6 +75,7 @@ import com.xqus.locationr.share.Shareable
 import com.xqus.locationr.share.mainWalks
 import com.xqus.locationr.track.Insights
 import com.xqus.locationr.track.Tracks
+import com.xqus.locationr.track.Visits
 import com.xqus.locationr.vault.Zone
 import java.io.IOException
 import java.time.LocalDate
@@ -83,7 +92,8 @@ fun ShareScreen(history: History, wizard: ShareWizard, onZones: () -> Unit) {
       val geo = history.geo
       val insights = history.insights
       val zones = history.zones
-      if (geo == null || insights == null || zones == null) {
+      val visits = history.visits
+      if (geo == null || insights == null || zones == null || visits == null) {
         Headline(stringResource(R.string.share_what))
         EmptyNote(stringResource(R.string.working))
         return@Page
@@ -97,10 +107,10 @@ fun ShareScreen(history: History, wizard: ShareWizard, onZones: () -> Unit) {
       BackHandler(wizard.step > 1) { wizard.step-- }
       Steps(wizard)
       if (wizard.step == 1) {
-        WhatStep(wizard, zones, onZones)
+        WhatStep(wizard, zones, visits, onZones)
         return@Page
       }
-      val held = rememberHeld(history, geo, insights, zones, wizard.period)
+      val held = rememberHeld(history, geo, insights, zones, visits.pois, wizard.period)
       if (wizard.step == 2) WhenStep(wizard, geo, held)
       else CardStep(wizard, geo, zones, held, onZones)
     }
@@ -117,11 +127,12 @@ private fun rememberHeld(
     geo: Geo,
     insights: Insights,
     zones: List<Zone>,
+    pois: Pois,
     period: CardPeriod,
 ): Held? {
   val shareable by
-      produceState<Pair<List<Zone>, Shareable>?>(null, insights, zones) {
-        value = zones to withContext(Dispatchers.Default) { Shareable(history.points, geo, insights, zones) }
+      produceState<Pair<List<Zone>, Shareable>?>(null, insights, zones, pois) {
+        value = zones to withContext(Dispatchers.Default) { Shareable(history.points, geo, insights, zones, pois) }
       }
   val held by
       produceState<Held?>(null, shareable, period) {
@@ -166,21 +177,37 @@ private fun Steps(wizard: ShareWizard) =
     }
 
 @Composable
-private fun WhatStep(wizard: ShareWizard, zones: List<Zone>, onZones: () -> Unit) {
+private fun WhatStep(wizard: ShareWizard, zones: List<Zone>, visits: Visits, onZones: () -> Unit) {
+  var isPicking by remember { mutableStateOf(false) }
+  val lists = visits.pois.lists
+  LaunchedEffect(lists) { if (lists.none { it.id == wizard.listId }) wizard.listId = visits.bestList()?.id }
+  val list = lists.firstOrNull { it.id == wizard.listId }
   Headline(stringResource(R.string.share_what))
   Text(stringResource(R.string.share_what_intro), style = Kit.body, color = Kit.inkMuted)
   KitCard {
-    for (thing in Thing.entries) {
+    for (thing in Thing.entries.filter { it != Thing.OneList || list != null }) {
       if (thing.ordinal > 0) RowDivider()
       val isOn = thing in wizard.things
       val isEnabled = wizard.canAdd(thing)
       ChoiceRow(
           stringResource(thing.label),
-          stringResource(thing.hint),
+          if (thing == Thing.OneList && list != null) list.name else stringResource(thing.hint),
           Modifier.toggleable(isOn, isEnabled, Role.Checkbox) { wizard.toggle(thing) },
           isEnabled,
       ) {
         Checkbox(isOn, null, enabled = isEnabled)
+      }
+      if (thing == Thing.OneList && isOn) {
+        Text(
+            stringResource(R.string.pick_other_list),
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button) { isPicking = true }
+                .heightIn(min = 48.dp)
+                .padding(16.dp, 4.dp)
+                .wrapContentHeight(),
+            style = Kit.label,
+            color = Kit.trail,
+        )
       }
     }
   }
@@ -192,6 +219,47 @@ private fun WhatStep(wizard: ShareWizard, zones: List<Zone>, onZones: () -> Unit
       enabled = wizard.things.isNotEmpty(),
   )
   KitCard { ZonesRow(zones.count { it.isPrivate }, onZones) }
+  if (isPicking) {
+    ListDialog(visits, wizard.listId, { isPicking = false }) {
+      wizard.listId = it
+      wizard.pickedPicture = null
+      isPicking = false
+    }
+  }
+}
+
+/** The one that the user has come furthest with. */
+private fun Visits.bestList(): PlaceList? =
+    pois.lists.indices.maxByOrNull { count(it).toDouble() / pois.members[it].size }?.let(pois.lists::get)
+
+/** The lists with visits come first, because only they can be on a card. */
+@Composable
+private fun ListDialog(visits: Visits, picked: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+  val order = remember(visits) { visits.pois.lists.indices.sortedByDescending { visits.count(it) } }
+  AlertDialog(
+      onDismiss,
+      title = { Text(stringResource(R.string.which_list), style = Kit.title) },
+      text = {
+        LazyColumn(Modifier.selectableGroup()) {
+          items(order) { index ->
+            val list = visits.pois.lists[index]
+            ChoiceRow(
+                list.name,
+                stringResource(
+                    R.string.x_of_y_visited,
+                    Format.count(visits.count(index)),
+                    Format.count(visits.pois.members[index].size),
+                ),
+                Modifier.selectable(list.id == picked, role = Role.RadioButton) { onPick(list.id) },
+            ) {
+              RadioButton(list.id == picked, null)
+            }
+          }
+        }
+      },
+      confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), style = Kit.label) } },
+      containerColor = Kit.surfaceRaised,
+  )
 }
 
 @Composable
@@ -238,7 +306,7 @@ private fun WhenStep(wizard: ShareWizard, geo: Geo, held: Held?) {
     KitCard {
       Thing.entries.filter { it in wizard.things }.forEachIndexed { i, thing ->
         if (i > 0) RowDivider()
-        HeldRow(thing, geo, held.facts)
+        HeldRow(thing, geo, held.facts, wizard.listId)
       }
     }
   }
@@ -246,7 +314,7 @@ private fun WhenStep(wizard: ShareWizard, geo: Geo, held: Held?) {
       stringResource(R.string.next_card),
       { wizard.step = 3 },
       Modifier.fillMaxWidth(),
-      enabled = held != null && wizard.things.any { it.isIn(held.facts) },
+      enabled = held != null && wizard.things.any { wizard.isIn(it, held.facts) },
   )
 }
 
@@ -258,7 +326,7 @@ private fun PeriodRow(title: Int, hint: String, isOn: Boolean, onPick: () -> Uni
 
 /** One thing the user picked, and how much of it there is. */
 @Composable
-private fun HeldRow(thing: Thing, geo: Geo, facts: ShareFacts) =
+private fun HeldRow(thing: Thing, geo: Geo, facts: ShareFacts, listId: String?) =
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = 56.dp)
@@ -267,7 +335,7 @@ private fun HeldRow(thing: Thing, geo: Geo, facts: ShareFacts) =
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-      val isIn = thing.isIn(facts)
+      val isIn = thing.isIn(facts, listId)
       val new =
           when (thing) {
             Thing.Countries -> facts.newCountries.map { geo.countries[it].name }
@@ -275,7 +343,8 @@ private fun HeldRow(thing: Thing, geo: Geo, facts: ShareFacts) =
             else -> emptyList()
           }
       Column(Modifier.weight(1f)) {
-        Text(stringResource(thing.label), style = Kit.label)
+        val list = if (thing == Thing.OneList) facts.indexOf(listId)?.let { facts.pois.lists[it].name } else null
+        Text(list ?: stringResource(thing.label), style = Kit.label)
         val hint =
             when {
               !isIn -> stringResource(R.string.left_off)
@@ -286,7 +355,7 @@ private fun HeldRow(thing: Thing, geo: Geo, facts: ShareFacts) =
       }
       if (isIn) {
         Text(
-            if (thing != Thing.Routes) valueOf(thing, facts)
+            if (thing != Thing.Routes) valueOf(thing, facts, listId)
             else pluralStringResource(R.plurals.routes, facts.legs.size, facts.legs.size),
             style = Kit.data,
         )
@@ -304,16 +373,16 @@ private fun ColumnScope.CardStep(wizard: ShareWizard, geo: Geo, zones: List<Zone
   Headline(stringResource(R.string.share_card))
   val facts = held?.facts
   // A zone that became private can leave nothing to show.
-  if (facts != null && wizard.things.none { it.isIn(facts) }) {
+  if (facts != null && wizard.things.none { wizard.isIn(it, facts) }) {
     EmptyNote(stringResource(R.string.nothing_left))
     KitCard { ZonesRow(zones.count { it.isPrivate }, onZones) }
     return
   }
 
   val picture = facts?.let(wizard::picture)
-  val content = facts?.let { cardContent(wizard.things, name(wizard.period), it, geo, wizard.picture(it)) }
+  val content = facts?.let { cardContent(wizard, name(wizard.period), it, geo, wizard.picture(it)) }
   val choice =
-      remember(held, wizard.things, picture, wizard.tone, wizard.shape) {
+      remember(held, wizard.things, wizard.listId, picture, wizard.tone, wizard.shape) {
         if (held == null || content == null) null else Choice(held, content, wizard.tone, wizard.shape)
       }
   var drawn by remember { mutableStateOf<Drawn?>(null) }
@@ -454,25 +523,32 @@ private fun name(period: CardPeriod): String =
       CardPeriod.All -> stringResource(R.string.all_time)
     }
 
-private fun valueOf(thing: Thing, facts: ShareFacts): String =
+@Composable
+private fun valueOf(thing: Thing, facts: ShareFacts, listId: String?): String =
     when (thing) {
       Thing.Countries -> Format.count(facts.countries.size)
       Thing.Cities -> Format.count(facts.cities.size)
       Thing.Walked -> Tracks.formatDistance(facts.walkedMeters)
       Thing.Travelled -> Tracks.formatDistance(facts.travelledMeters)
-      Thing.Peaks -> Format.count(facts.peaks.size)
+      Thing.Peaks -> Format.count(facts.peakCount)
+      Thing.Places -> Format.count(facts.visited.size)
+      Thing.OneList ->
+          facts.indexOf(listId)?.let {
+            stringResource(R.string.card_x_of_y, Format.count(facts.countOn(it)), Format.count(facts.pois.members[it].size))
+          } ?: ""
       Thing.Routes -> ""
     }
 
 @Composable
 private fun cardContent(
-    things: Set<Thing>,
+    wizard: ShareWizard,
     period: String,
     facts: ShareFacts,
     geo: Geo,
     picture: CardPicture,
 ): CardContent {
-  val shown = Thing.entries.filter { it in things && it != Thing.Routes && it.isIn(facts) }
+  val things = wizard.things
+  val shown = Thing.entries.filter { it in things && it != Thing.Routes && wizard.isIn(it, facts) }
   // A single city says more with its name than as "1".
   val onlyCity = facts.cities.entries.singleOrNull()?.takeIf { shown == listOf(Thing.Cities) }
   val numbers =
@@ -483,7 +559,7 @@ private fun cardContent(
         val label = if (onlyCity.key in facts.newCities) R.string.card_new_city else R.string.card_city
         listOf(CardNumber(city.name, stringResource(label, percent)))
       } else {
-        shown.map { CardNumber(valueOf(it, facts), labelOf(it, facts)) }
+        shown.map { CardNumber(valueOf(it, facts, wizard.listId), labelOf(it, facts, wizard.listId)) }
       }
   return CardContent(
       period,
@@ -495,21 +571,31 @@ private fun cardContent(
         CardPicture.Routes -> {
           val isAll = Thing.Routes in things || Thing.Travelled in things
           val legs = if (isAll) facts.legs else facts.legs.mainWalks().ifEmpty { facts.legs }
-          Picture.Routes(legs, if (Thing.Peaks in things) facts.peaks.map { geo.peaks[it] } else emptyList())
+          val marked =
+              facts.marked.filter { Thing.Places in things || Thing.Peaks in things && it.kind == Kind.Peak }
+          Picture.Routes(legs, marked)
         }
+        CardPicture.Places ->
+            Picture.OneList(
+                facts.indexOf(wizard.listId)?.let(facts.pois.members::get).orEmpty().map {
+                  facts.pois.places[it].kind to (it in facts.visited)
+                },
+            )
         CardPicture.None -> null
       },
   )
 }
 
 @Composable
-private fun labelOf(thing: Thing, facts: ShareFacts): String =
+private fun labelOf(thing: Thing, facts: ShareFacts, listId: String?): String =
     when (thing) {
       Thing.Countries -> pluralStringResource(R.plurals.card_countries, facts.countries.size)
       Thing.Cities -> pluralStringResource(R.plurals.card_cities, facts.cities.size)
       Thing.Walked -> stringResource(R.string.card_walked)
       Thing.Travelled -> stringResource(R.string.card_travelled)
-      Thing.Peaks -> pluralStringResource(R.plurals.card_peaks, facts.peaks.size)
+      Thing.Peaks -> pluralStringResource(R.plurals.card_peaks, facts.peakCount)
+      Thing.Places -> pluralStringResource(R.plurals.card_places, facts.visited.size)
+      Thing.OneList -> facts.indexOf(listId)?.let { facts.pois.lists[it].name } ?: ""
       Thing.Routes -> ""
     }
 

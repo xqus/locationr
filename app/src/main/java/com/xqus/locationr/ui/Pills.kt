@@ -24,14 +24,16 @@ internal class Pills(private val context: Context) {
   fun draw(text: String): Bitmap = draw(text, null, 22, Kit.ink, Kit.ink)
 
   /**
-   * How many peaks lie here, and before that in gold how many of them were reached, such as "1/8". Its edge is pale,
-   * because the peaks are only a background.
+   * How many places lie here, and before that in gold how many of them were reached, such as "1/8". Its edge is pale,
+   * because the places are only a background.
+   *
+   * @param isPeaks false when some are of another kind, and then there is no icon
    */
-  fun peaks(count: Int, reached: Int): Bitmap =
+  fun places(count: Int, reached: Int, isPeaks: Boolean): Bitmap =
       if (reached == 0) {
-        draw("$count", context.getDrawable(R.drawable.ic_peak_unreached), 22, Kit.inkMuted, Kit.line)
+        draw("$count", context.getDrawable(R.drawable.ic_peak_unreached).takeIf { isPeaks }, 22, Kit.inkMuted, Kit.line)
       } else {
-        val icon = context.getDrawable(R.drawable.ic_peak_reached)
+        val icon = context.getDrawable(R.drawable.ic_peak_reached).takeIf { isPeaks }
         draw("/$count", icon, 22, Kit.inkMuted, Kit.line, gold = "$reached")
       }
 

@@ -2,6 +2,10 @@ package com.xqus.locationr
 
 import com.xqus.locationr.geo.Geo
 import com.xqus.locationr.geo.Grid
+import com.xqus.locationr.geo.Kind
+import com.xqus.locationr.geo.PlaceList
+import com.xqus.locationr.geo.Poi
+import com.xqus.locationr.geo.Pois
 import com.xqus.locationr.share.Shareable
 import com.xqus.locationr.share.mainWalks
 import com.xqus.locationr.track.Insights
@@ -42,7 +46,7 @@ class ShareableTest {
   private val all = bergen + lisbon
 
   private fun shareable(points: List<TrackPoint>, zones: List<Zone> = emptyList()) =
-      Shareable(points, geo, nothingPrivate, zones, zone)
+      Shareable(points, geo, nothingPrivate, zones, pois, zone)
 
   private fun Shareable.of(first: Int, last: Int) =
       PickedDays(LocalDate.of(2026, 12, first), LocalDate.of(2026, 12, last)).millis(zone).let { (from, until) ->
@@ -96,11 +100,34 @@ class ShareableTest {
         }
     val points = nights + walk(5, 60.380, 5.330)
     val insights = Insights.of(points, geo, now = null, zone)
-    val facts = Shareable(points, geo, insights, emptyList(), zone).everything()
+    val facts = Shareable(points, geo, insights, emptyList(), pois, zone).everything()
     assertTrue(facts.legs.isNotEmpty())
     assertTrue(facts.legs.flatMap { it.points }.all { distanceMeters(it.latitude, it.longitude, 60.380, 5.330) >= 500 })
     val home = Grid.cell(60.380, 5.330)
     assertTrue(facts.cities.values.none { home in it })
+  }
+
+  @Test
+  fun placesOfTheListsAreCountedInThePeriod() {
+    val source = shareable(all)
+    val facts = source.of(1, 5)
+    val list = checkNotNull(facts.indexOf("no/test"))
+    // The brewery on the way was only walked past.
+    assertEquals(2, facts.countOn(list))
+    assertEquals(1, facts.peakCount)
+    assertEquals(2, facts.marked.size)
+    assertTrue(Thing.OneList.isIn(facts, "no/test"))
+    assertFalse(Thing.OneList.isIn(facts, "no/gone"))
+    assertFalse(Thing.Places.isIn(source.of(8, 10)))
+  }
+
+  @Test
+  fun placesInPrivateZonesAreNotCounted() {
+    // It ends 40 m before the summit, which can be reached from there.
+    val hidden = Zone("Cabin", 60.3914, 5.330, 200, isPrivate = true)
+    val facts = shareable(all, listOf(hidden)).everything()
+    assertEquals(0, facts.peakCount)
+    assertEquals(1, facts.visited.size)
   }
 
   @Test
@@ -143,6 +170,10 @@ class ShareableTest {
     wizard.toggle(Thing.Countries)
     wizard.toggle(Thing.Cities)
     assertEquals(CardPicture.Routes, wizard.picture(facts))
+    wizard.toggle(Thing.OneList)
+    wizard.listId = "no/test"
+    assertEquals(CardPicture.Places, wizard.picture(facts))
+    wizard.toggle(Thing.OneList)
     // Without numbers there has to be a picture.
     wizard.toggle(Thing.Walked)
     wizard.toggle(Thing.Routes)
@@ -151,6 +182,24 @@ class ShareableTest {
 
   private companion object {
     val geo = Geo.read { File("src/main/assets/$it").inputStream() }
+    val pois =
+        Pois(
+            listOf(
+                PlaceList(
+                    "no/test",
+                    "Test",
+                    "",
+                    Kind.Other,
+                    "",
+                    "",
+                    listOf(
+                        Poi("Summit", 60.390, 5.330, Kind.Peak),
+                        Poi("Church", 60.385, 5.330, Kind.Landmark),
+                        Poi("Brewery", 60.387, 5.330, Kind.Other),
+                    ),
+                ),
+            ),
+        )
     val nothingPrivate = Insights.of(emptyList(), geo, now = null)
   }
 }

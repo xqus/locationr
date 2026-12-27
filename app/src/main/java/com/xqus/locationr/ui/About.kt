@@ -249,6 +249,11 @@ private fun DataPage(onOpen: (AboutPage) -> Unit, onBack: () -> Unit) =
             "https://www.geonames.org",
         )
         WebRow(
+            stringResource(R.string.data_overture),
+            stringResource(R.string.data_overture_hint),
+            "https://docs.overturemaps.org/attribution/",
+        )
+        WebRow(
             stringResource(R.string.data_natural_earth),
             stringResource(R.string.data_natural_earth_hint),
             "https://www.naturalearthdata.com",
@@ -306,11 +311,13 @@ private fun TextRow(title: String, hint: String, text: LicenseText, onOpen: (Abo
 @Composable
 private fun WebRow(title: String, hint: String, url: String) {
   val context = LocalContext.current
-  LinkRow(title, hint) {
-    try {
-      context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-    } catch (_: ActivityNotFoundException) {
-      // A phone without a browser. The name of the source is on the screen already.
-    }
+  LinkRow(title, hint) { context.openWeb(url) }
+}
+
+internal fun Context.openWeb(url: String) {
+  try {
+    startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+  } catch (_: ActivityNotFoundException) {
+    // A phone without a browser. The name of the source is on the screen already.
   }
 }

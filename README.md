@@ -24,7 +24,7 @@ Pushing a tag `v<versionName>` does the same.
 
 `.github/workflows/app.yml` then tests, builds and signs the APK and publishes the release, and
 `pages.yml` builds the F-Droid repository from all releases and publishes it with the website in
-`site/`. APKs that are not signed with Locationr's key are refused. The app's key is in the secret
+`site/` and the place lists in `lists/`. APKs that are not signed with Locationr's key are refused. The app's key is in the secret
 `LOCATIONR_SIGNING_KEY`, and the repository's own key in `FDROID_REPO_KEY`.
 
 ## Modules
@@ -32,8 +32,8 @@ Pushing a tag `v<versionName>` does the same.
 - `recorder`: the OwnTracks foreground service, location client and filters, changed for Locationr.
   Eclipse Public License 1.0, unlike the rest.
 - `app`: lock, encrypted storage, map and screens. `geo` holds the place data, `track` works out
-  stays, coverage, summits and hotspots from the stored positions, `scan` reads QR codes with ZXing,
-  `share` draws the share cards, and `live` shares the current position with friends.
+  stays, coverage, visits and hotspots from the stored positions, `scan` reads QR codes with ZXing,
+  `share` draws the share cards, `lists` downloads place lists, and `live` shares the current position with friends.
 - `relay`: the small server that passes on encrypted positions, written in Go. Its
   [README](relay/README.md) says how to run it, and [PROTOCOL.md](relay/PROTOCOL.md) what the phones
   and the relay say to each other.
@@ -44,7 +44,11 @@ A debug build has `DemoReceiver`, which fills the vault with made-up trips. It i
 
 `app/src/main/assets/geo` is made by `tools/build_geo.py`, which lists its sources: Natural Earth
 (public domain), GeoNames (CC BY 4.0) and Kartverket's borders (CC BY 4.0). All places are looked up
-on the phone. Mountains cover Norway only.
+on the phone.
+
+The peaks, landmarks and other places to visit are lists in `lists/`, and [anyone can add one](lists/README.md).
+Those that start on are built into the app. The rest are published with the website, with an index made
+by `tools/build_lists.py`, and the app downloads the ones that someone adds.
 
 ## How the history is protected
 

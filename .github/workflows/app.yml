@@ -12,6 +12,7 @@ on:
     # Counts for main only. A tag always starts this.
     paths:
       - app/**
+      - lists/**
       - recorder/**
       - gradle/**
       - "*.gradle.kts"

@@ -1,0 +1,21 @@
+# name: Peaks in Østfold
+# description: Named mountains and hills in Østfold.
+# kind: peak
+# country: NO
+# words: mountains, summits, fjell, topper, Norge
+# start: on
+# source: GeoNames (geonames.org). Heights marked ~ are read from a coarse terrain model.
+# license: CC-BY-4.0
+name,latitude,longitude,height
+Brennfjell,59.35567,11.26827,~183
+Haraberget,59.65366,11.43936,~181
+Hovsfjellet,59.0878,11.39827,~143
+Landefjellet,59.29597,11.09741,~70
+Nordbergfjellet,59.26347,11.13564,~46
+Rambergtangen,59.37127,11.10081,~67
+Rokkefjellene,59.2238,11.35768,~142
+Sandfjella,59.25565,11.14289,~47
+Signebøenfjellet,58.91259,11.47149,~184
+Torgjerberget,59.66683,11.43405,~222
+Viktjernhøgda,59.70409,11.36309,332
+Årumfjellet,59.25854,11.10326,~51

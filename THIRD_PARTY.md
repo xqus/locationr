@@ -38,11 +38,16 @@ Bricolage Grotesque, Figtree and DM Mono, each under the SIL Open Font License 1
 ## Data
 
 - Borders of the world: [Natural Earth](https://www.naturalearthdata.com), public domain.
-- Places and mountains: [GeoNames](https://www.geonames.org),
+- Names of places: [GeoNames](https://www.geonames.org),
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Selected and simplified.
 - Fylker and kommuner: © [Kartverket](https://www.kartverket.no),
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), by way of
   [robhop/fylker-og-kommuner](https://github.com/robhop/fylker-og-kommuner). Simplified.
+- Place lists, in `lists/`: each file names its source and license at the top. The peaks are from
+  [GeoNames](https://www.geonames.org), CC BY 4.0. The landmarks are under the
+  [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), with data from
+  [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, GeoNames and
+  [Overture Maps](https://overturemaps.org).
 - Map images, loaded while the map is open: [OpenFreeMap](https://openfreemap.org),
   © [OpenMapTiles](https://openmaptiles.org), data from
   [OpenStreetMap](https://www.openstreetmap.org/copyright) under the Open Database License.

@@ -10,7 +10,8 @@ import android.provider.MediaStore
 import androidx.core.graphics.createBitmap
 import com.xqus.locationr.geo.City
 import com.xqus.locationr.geo.Geo
-import com.xqus.locationr.geo.Peak
+import com.xqus.locationr.geo.Kind
+import com.xqus.locationr.geo.Poi
 import com.xqus.locationr.track.Insights
 import com.xqus.locationr.track.Leg
 
@@ -42,7 +43,11 @@ sealed interface Picture {
   /** The squares visited in one city. */
   class OneCity(val city: City, val cells: Set<Long>) : Picture
 
-  class Routes(val legs: List<Leg>, val peaks: List<Peak>) : Picture
+  /** @param places the visited ones to mark */
+  class Routes(val legs: List<Leg>, val places: List<Poi>) : Picture
+
+  /** The places of one list as icons, in the order of the list and without their names. */
+  class OneList(val places: List<Pair<Kind, Boolean>>) : Picture
 }
 
 class CardNumber(val value: String, val label: String)
