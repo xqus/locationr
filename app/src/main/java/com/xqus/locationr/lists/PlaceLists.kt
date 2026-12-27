@@ -47,15 +47,15 @@ class PlaceLists(context: Context) {
 
   /** @throws IOException if the list could not be downloaded */
   suspend fun add(entry: ListEntry) = locked {
-    download(entry)
+    val list = download(entry)
     prefs.edit().putStringSet(ADDED, ids(ADDED) + entry.id).putStringSet(OFF, ids(OFF) - entry.id).apply()
-    read()
+    mineFlow.value = mineFlow.value.orEmpty().filter { it.list.id != entry.id } + MyList(list, isOn = true, isAdded = true)
   }
 
   suspend fun remove(id: String) = locked {
     prefs.edit().putStringSet(ADDED, ids(ADDED) - id).putStringSet(OFF, ids(OFF) - id).apply()
     file(id).delete()
-    read()
+    mineFlow.value = mineFlow.value?.filter { it.list.id != id }
   }
 
   /**
@@ -118,12 +118,13 @@ class PlaceLists(context: Context) {
   private fun bytesOf(id: String): ByteArray =
       file(id).takeIf { it.exists() }?.readBytes() ?: assets.open("lists/$id.csv").use { it.readBytes() }
 
-  private fun download(entry: ListEntry) {
+  private fun download(entry: ListEntry): PlaceList {
     val bytes = fetch("${entry.id}.csv", MAX_LIST_BYTES)
     // The website may be updated between the two downloads.
     if (hash(bytes) != entry.sha256) throw IOException("Not the list that the index describes")
-    if (PlaceList.parse(entry.id, String(bytes)) == null) throw IOException("Not a list")
+    val list = PlaceList.parse(entry.id, String(bytes)) ?: throw IOException("Not a list")
     write(file(entry.id), bytes)
+    return list
   }
 
   private fun write(file: File, bytes: ByteArray) {
