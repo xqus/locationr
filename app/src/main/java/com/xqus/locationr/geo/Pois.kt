@@ -31,6 +31,9 @@ class Pois(val lists: List<PlaceList>) {
     places = all
   }
 
+  /** The names as [plain] text to search in. */
+  val plainNames: List<String> by lazy { places.map { plain(it.name) } }
+
   private val index = PointIndex(places.map { it.latitude to it.longitude })
 
   /** The shortest list that a place is on, because that one says the most. */

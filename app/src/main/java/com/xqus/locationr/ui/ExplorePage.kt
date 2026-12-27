@@ -38,15 +38,18 @@ import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.R
 import com.xqus.locationr.geo.Kind
 import com.xqus.locationr.geo.Poi
+import com.xqus.locationr.geo.plain
 import com.xqus.locationr.lists.ListEntry
 import com.xqus.locationr.lists.ListIndex
 import com.xqus.locationr.lists.MyList
 import com.xqus.locationr.lists.PlaceLists
+import com.xqus.locationr.lists.hasWords
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.Visits
 import com.xqus.locationr.track.distanceMeters
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -73,6 +76,9 @@ private const val CLOSEST = 5
 private const val NEAR_METERS = 100_000.0
 private const val MAX_FOUND = 20
 private const val ROWS = 30
+
+/** A search waits this long for the next letter. */
+private const val TYPING_MILLIS = 200L
 
 @Composable
 internal fun ExplorePage(
@@ -174,9 +180,10 @@ private fun Found(
     onPage: (Explore) -> Unit,
     onPlace: (Poi) -> Unit,
 ) {
-  val foundLists = remember(query, lists) { lists.filter { ListIndex.entryOf(it.list).matches(query) }.take(FEW_LISTS) }
+  val foundLists = remember(query, lists) { lists.filter { hasWords(plain("${it.list.name} ${it.list.description}"), query) }.take(FEW_LISTS) }
   val foundPlaces by
       produceState<List<Pair<Int, Double?>>?>(null, query, visits.pois, here) {
+        delay(TYPING_MILLIS)
         value = withContext(Dispatchers.Default) { search(visits, visits.pois.places.indices, query, here) }
       }
   if (foundLists.isNotEmpty()) {
@@ -200,9 +207,9 @@ private fun search(
     here: Pair<Double, Double>?,
 ): List<Pair<Int, Double?>> {
   val places = visits.pois.places
-  val wanted = ListIndex.plain(query)
+  val wanted = plain(query)
   return among
-      .filter { wanted.isEmpty() || wanted in ListIndex.plain(places[it].name) }
+      .filter { wanted.isEmpty() || wanted in visits.pois.plainNames[it] }
       .map { index ->
         index to here?.let { distanceMeters(it.first, it.second, places[index].latitude, places[index].longitude) }
       }
@@ -362,6 +369,7 @@ private fun One(
   }
   val found by
       produceState<List<Pair<Int, Double?>>?>(null, visits, query, onlyVisited, here) {
+        if (query.isNotEmpty()) delay(TYPING_MILLIS)
         value =
             withContext(Dispatchers.Default) {
               val places = search(visits, if (onlyVisited) visited else members, query, here)

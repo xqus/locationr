@@ -3,9 +3,11 @@ package com.xqus.locationr.lists
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.xqus.locationr.geo.Kind
-import com.xqus.locationr.geo.PlaceList
+import com.xqus.locationr.geo.plain
 import com.xqus.locationr.track.distanceMeters
-import java.text.Normalizer
+
+/** Every word that is searched for must be in [text], which is [plain], in any order. */
+fun hasWords(text: String, query: String): Boolean = plain(query).split(' ').all { it in text }
 
 /** What the index says about a list, so that one can be found without loading it. */
 class ListEntry(
@@ -25,10 +27,9 @@ class ListEntry(
       (0 until near.size - 1 step 2).minOfOrNull { distanceMeters(latitude, longitude, near[it], near[it + 1]) }
           ?: Double.MAX_VALUE
 
-  private val text = ListIndex.plain("$name $description $words $id")
+  private val text = plain("$name $description $words $id")
 
-  /** Every word that is searched for must be there, in any order. */
-  fun matches(query: String): Boolean = ListIndex.plain(query).split(' ').all { it in text }
+  fun matches(query: String): Boolean = hasWords(text, query)
 }
 
 object ListIndex {
@@ -66,28 +67,4 @@ object ListIndex {
           .filter { it.matches(query) }
           .map { it to here?.let { (latitude, longitude) -> it.metersFrom(latitude, longitude) } }
           .sortedWith(compareBy({ it.second ?: 0.0 }, { it.first.name }))
-
-  /** The entry for a list that came with the app, for when there is no index yet. */
-  fun entryOf(list: PlaceList) =
-      ListEntry(
-          list.id,
-          list.name,
-          list.description,
-          list.kind,
-          words = "",
-          list.places.size,
-          bytes = 0,
-          sha256 = "",
-          list.places.flatMap { listOf(it.latitude, it.longitude) }.toDoubleArray(),
-      )
-
-  private val MARKS = Regex("\\p{Mn}+")
-  private val SPACES = Regex("\\s+")
-
-  /** Without accents and capitals, so that "more" finds "Møre" and "alesund" finds "Ålesund". */
-  fun plain(text: String): String =
-      Normalizer.normalize(text.lowercase().replace('ø', 'o').replace("æ", "ae"), Normalizer.Form.NFD)
-          .replace(MARKS, "")
-          .trim()
-          .replace(SPACES, " ")
 }

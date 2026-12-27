@@ -4,6 +4,7 @@ import com.xqus.locationr.geo.Kind
 import com.xqus.locationr.geo.PlaceList
 import com.xqus.locationr.geo.Poi
 import com.xqus.locationr.geo.Pois
+import com.xqus.locationr.lists.ListEntry
 import com.xqus.locationr.lists.ListIndex
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -25,6 +26,19 @@ object TestLists {
 }
 
 class PlaceListTest {
+  private fun entryOf(list: PlaceList) =
+      ListEntry(
+          list.id,
+          list.name,
+          list.description,
+          list.kind,
+          words = "",
+          list.places.size,
+          bytes = 0,
+          sha256 = "",
+          list.places.flatMap { listOf(it.latitude, it.longitude) }.toDoubleArray(),
+      )
+
   @Test
   fun readsAListAndLeavesOutWhatItDoesNotUnderstand() {
     val list =
@@ -79,7 +93,7 @@ class PlaceListTest {
 
   @Test
   fun findsListsByWordAndSortsThemByTheClosestPlace() {
-    val entries = TestLists.all.map(ListIndex::entryOf)
+    val entries = TestLists.all.map(::entryOf)
     fun ids(query: String, here: Pair<Double, Double>?) = ListIndex.search(entries, query, here).map { it.first.id }
     assertEquals(listOf("no/bryggerier-i-bergen"), ids(" BRYGGERI bergen", null))
     assertEquals(listOf("no/peaks-more-og-romsdal"), ids("more romsdal", null))
