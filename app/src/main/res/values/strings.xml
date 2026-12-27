@@ -372,6 +372,16 @@
     <string name="relay_unreachable">The relay can\'t be reached. The app keeps trying.</string>
     <string name="show_on_map">Show on the map</string>
     <string name="friend_seen">Seen %s</string>
+    <string name="friend_seen_within">Seen %1$s, within %2$d m</string>
+    <string name="from_you">From you</string>
+    <string name="shares_with_you_now">Shares with you</string>
+    <string name="one_position">one position</string>
+    <string name="no_end_set">no end set</string>
+    <string name="friend_cannot_see_you">%s can\'t see you</string>
+    <string name="your_sharing">Your sharing with %s</string>
+    <string name="change">Change</string>
+    <string name="share">Share</string>
+    <string name="open_friend">Open %s</string>
     <string name="friend_not_seen">%s does not share a position with you now.</string>
     <string name="remove_friend">Remove friend</string>
     <string name="age_now">just now</string>

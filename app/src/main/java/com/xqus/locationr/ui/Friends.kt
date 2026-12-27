@@ -333,17 +333,22 @@ private const val REQUEST_MILLIS = 5 * 60_000L
 
 private const val OFTEN_MILLIS = 5_000L
 
+@Composable
 fun friendPins(friends: Friends): List<FriendPin> =
     friends.friends.mapNotNull { friend ->
-      friends.positionOf(friend)?.let { FriendPin(friend.id, friend.name, it.latitude, it.longitude) }
+      friends.positionOf(friend)?.let {
+        val age = if (friends.now - seenAt(it) > OLD_MILLIS) age(it, friends.now) else null
+        FriendPin(friend.id, friend.name, it.latitude, it.longitude, age)
+      }
     }
+
+/** A repeat says that the friend was still there when it was sent. */
+private fun seenAt(position: LivePosition) = if (position.isRepeat) position.sentAt else position.measuredAt
 
 /** How long ago the friend was known to be there. */
 @Composable
 fun age(position: LivePosition, now: Long): String {
-  // A repeat says that the friend was still there when it was sent.
-  val seen = if (position.isRepeat) position.sentAt else position.measuredAt
-  val minutes = ((now - seen) / 60_000).toInt()
+  val minutes = ((now - seenAt(position)) / 60_000).toInt()
   return when {
     minutes < 1 -> stringResource(R.string.age_now)
     minutes < 60 -> stringResource(R.string.age_minutes, minutes)

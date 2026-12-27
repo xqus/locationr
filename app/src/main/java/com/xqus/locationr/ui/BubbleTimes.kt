@@ -29,8 +29,13 @@ internal class BubbleTimes(context: Context) {
 
   /** Bare for the inside of the bubble, or in a pill to stand beside it. */
   fun draw(bubble: Bubble): Bitmap {
-    val text = bubbleTime(bubble)
-    val isInside = fits(bubble)
+    return draw(bubbleTime(bubble), fits(bubble))
+  }
+
+  /** In a pill. */
+  fun draw(text: String): Bitmap = draw(text, isInside = false)
+
+  private fun draw(text: String, isInside: Boolean): Bitmap {
     paint.textSize = (if (isInside) 12 else 11) * density
     val padding = (if (isInside) 0 else 9) * density
     val width = paint.measureText(text) + 2 * padding

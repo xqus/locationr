@@ -87,7 +87,7 @@ private sealed interface FriendsPage {
 
   data class Ask(val invite: Invite) : FriendsPage
 
-  data class One(val id: String) : FriendsPage
+  data class One(val id: String, val isChanging: Boolean = false) : FriendsPage
 
   data class Request(val incoming: Incoming, val isGone: Boolean) : FriendsPage
 
@@ -98,11 +98,24 @@ private sealed interface FriendsPage {
   data class ScanToCompare(val id: String) : FriendsPage
 }
 
+/** The friend to begin with instead of the list, and whether to change how long the user shares. */
+internal data class FriendStart(val id: String, val isChanging: Boolean)
+
 @Composable
-internal fun FriendsSheet(friends: Friends, access: LocationAccess, onShow: (LivePosition) -> Unit, onClose: () -> Unit) {
+internal fun FriendsSheet(
+    friends: Friends,
+    access: LocationAccess,
+    start: FriendStart?,
+    onShow: (LivePosition) -> Unit,
+    onClose: () -> Unit,
+) {
   val context = LocalContext.current
-  val pages = remember { mutableStateListOf<FriendsPage>() }
-  val back: () -> Unit = { if (pages.isEmpty()) onClose() else pages.removeAt(pages.lastIndex) }
+  val first = remember { start?.let { FriendsPage.One(it.id, it.isChanging) } }
+  val pages = remember { mutableStateListOf<FriendsPage>().apply { if (first != null) add(first) } }
+  // From the friend that was opened on the map, back is the map.
+  val back: () -> Unit = {
+    if (pages.isEmpty() || first != null && pages.singleOrNull() === first) onClose() else pages.removeAt(pages.lastIndex)
+  }
   Sheet(back) {
     when (val page = pages.lastOrNull()) {
       null -> FriendList(friends, pages::add, back)
@@ -182,6 +195,7 @@ internal fun FriendsSheet(friends: Friends, access: LocationAccess, onShow: (Liv
                   friends,
                   friend,
                   access,
+                  page.isChanging,
                   onShow,
                   onCompare = { pages += FriendsPage.Compare(friend.id) },
                   onRemove = { pages += FriendsPage.Remove(friend) },
@@ -202,7 +216,7 @@ private fun WithFriend(friends: Friends, id: String, onGone: () -> Unit, content
 
 /** A clock that moves the screen past the end of what is shared. */
 @Composable
-private fun rememberNow(): Long {
+internal fun rememberNow(): Long {
   val now by
       produceState(System.currentTimeMillis()) {
         while (true) {
@@ -214,13 +228,13 @@ private fun rememberNow(): Long {
 }
 
 @Composable
-private fun until(share: Share): String =
+internal fun until(share: Share): String =
     if (share.until == Share.OPEN_ENDED) stringResource(R.string.until_you_stop)
     else stringResource(R.string.until_time, clock(share.until))
 
 /** "17:20", or "midnight". */
 @Composable
-private fun clock(time: Long): String = if (time == midnight()) stringResource(R.string.midnight) else Format.time(time)
+internal fun clock(time: Long): String = if (time == midnight()) stringResource(R.string.midnight) else Format.time(time)
 
 @Composable
 private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: () -> Unit) =
@@ -490,6 +504,7 @@ private fun FriendPage(
     friends: Friends,
     friend: Friend,
     access: LocationAccess,
+    startsChanging: Boolean,
     onShow: (LivePosition) -> Unit,
     onCompare: () -> Unit,
     onRemove: () -> Unit,
@@ -505,7 +520,7 @@ private fun FriendPage(
       val state by friends.live.state.collectAsStateWithLifecycle()
       /** Android has lost the keys for sending. */
       val isBroken = friend.stage == Friend.Stage.Friend && state.lines.none { it.friendId == friend.id }
-      var isChanging by remember { mutableStateOf(false) }
+      var isChanging by remember { mutableStateOf(startsChanging) }
       /** Right after sending there is only a receipt. Later the user can also share again. */
       val openedAt = rememberSaveable { System.currentTimeMillis() }
       var seenReceipt by rememberSaveable { mutableLongStateOf(0) }

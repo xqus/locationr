@@ -12,7 +12,17 @@ import java.util.Locale
 import kotlin.math.ceil
 
 /** A friend on the map. */
-data class FriendPin(val id: String, val name: String, val latitude: Double, val longitude: Double)
+data class FriendPin(
+    val id: String,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    /** How long ago the friend was seen, if that is so long that they may be somewhere else. */
+    val age: String?,
+)
+
+/** A phone that lies still can take 25 minutes from one message to the next. */
+internal const val OLD_MILLIS = 30 * 60_000L
 
 /** White letters can be read on all of these. */
 private val friendColors =

@@ -51,7 +51,7 @@ internal fun day(time: Long): String =
 @Composable
 internal fun Avatar(name: String, size: Int = 40) =
     Box(Modifier.size(size.dp).clip(CircleShape).background(friendColor(name)), Alignment.Center) {
-      Text(initial(name), Modifier.clearAndSetSemantics {}, Color.White, style = Kit.rowTitle)
+      Text(initial(name), Modifier.clearAndSetSemantics {}, Color.White, fontSize = (size * 0.45).sp, style = Kit.rowTitle)
     }
 
 /** 12 groups of 5 digits, which are the same on both phones. */

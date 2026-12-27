@@ -1,0 +1,3 @@
+• Friends on the map are now circles with their first letter, in a color picked from their name
+• Tap a friend to see when they were last seen, how far away they are, and until when you share with each other
+• A friend who has not been seen for 30 minutes is faded, with the time since then

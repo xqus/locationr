@@ -1,6 +1,7 @@
 package com.xqus.locationr.ui
 
 import android.annotation.SuppressLint
+import android.graphics.RectF
 import android.view.Gravity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,6 +59,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.eq
 import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.expressions.Expression.has
 import org.maplibre.android.style.expressions.Expression.interpolate
 import org.maplibre.android.style.expressions.Expression.linear
 import org.maplibre.android.style.expressions.Expression.literal
@@ -81,6 +83,7 @@ import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconOffset
+import org.maplibre.android.style.layers.PropertyFactory.iconOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
@@ -119,6 +122,9 @@ private const val FOCUS_DP = 100.0
 private const val BUBBLE_ZOOM = 12.0
 private const val FAR_ZOOM = 4.0
 private const val FAR_SCALE = 0.2
+
+/** Around the tap, beyond the edge of the picture that is hit. */
+private const val TAP_DP = 6
 
 /** The times of more places would not fit on the map. */
 private const val MAX_TIMES = 100
@@ -175,6 +181,7 @@ data class MapInsets(val top: Dp, val bottom: Dp, val side: Dp)
  * @param isInteractive false for a picture inside a scrolling page
  * @param focus moves the map whenever it changes, instead of fitting it to the content
  * @param isClipped the map has round corners or scrolls with the page around it
+ * @param onFriend gets the id of a friend who is tapped
  * @param onView gets the middle of the map whenever it moves, once [focus] is in place
  */
 @SuppressLint("MissingPermission")
@@ -191,12 +198,14 @@ fun TrackMap(
     focus: MapFocus? = null,
     isClipped: Boolean = !isInteractive,
     onView: ((MapCenter) -> Unit)? = null,
+    onFriend: ((String) -> Unit)? = null,
     onFailed: (Boolean) -> Unit = {},
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
   val currentOnFailed by rememberUpdatedState(onFailed)
   val currentOnView by rememberUpdatedState(onView)
+  val currentOnFriend by rememberUpdatedState(onFriend)
   var map by remember { mutableStateOf<MapLibreMap?>(null) }
   var style by remember { mutableStateOf<Style?>(null) }
   var fitted by remember { mutableStateOf<Any?>(null) }
@@ -272,6 +281,9 @@ fun TrackMap(
     for (friend in content.friends) {
       val picture = FriendPins.picture(friend.name)
       if (loadedStyle.getImage(picture) == null) loadedStyle.addImage(picture, pins.draw(friend.name))
+      if (friend.age != null && loadedStyle.getImage(friend.age) == null) {
+        loadedStyle.addImage(friend.age, times.draw(friend.age))
+      }
     }
     loadedStyle.getSourceAs<GeoJsonSource>(FRIEND_SOURCE)?.setGeoJson(friends(content.friends))
   }
@@ -327,6 +339,27 @@ fun TrackMap(
     val listener = MapLibreMap.OnCameraMoveListener { tell() }
     loadedMap?.addOnCameraMoveListener(listener)
     onDispose { loadedMap?.removeOnCameraMoveListener(listener) }
+  }
+
+  DisposableEffect(map) {
+    val loadedMap = map
+    var last: String? = null
+    val listener =
+        MapLibreMap.OnMapClickListener { point ->
+          val tell = currentOnFriend ?: return@OnMapClickListener false
+          val at = loadedMap!!.projection.toScreenLocation(point)
+          val reach = with(density) { TAP_DP.dp.toPx() }
+          val area = RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach)
+          val there = loadedMap.queryRenderedFeatures(area, "friends").mapNotNull { it.getStringProperty("id") }.distinct()
+          if (there.isEmpty()) return@OnMapClickListener false
+          // Friends who are together cover each other, so the next tap takes the next one.
+          val next = there[(there.indexOf(last) + 1) % there.size]
+          last = next
+          tell(next)
+          true
+        }
+    loadedMap?.addOnMapClickListener(listener)
+    onDispose { loadedMap?.removeOnMapClickListener(listener) }
   }
 
   // Once, show it all. After that the map stays where the user put it.
@@ -475,8 +508,11 @@ private fun markers(markers: List<Marker>) =
 private fun friends(friends: List<FriendPin>) =
     FeatureCollection.fromFeatures(
         friends.map {
-          Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude), null, it.id).apply {
+          Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
+            addStringProperty("id", it.id)
             addStringProperty("picture", FriendPins.picture(it.name))
+            addNumberProperty("opacity", if (it.age == null) 1 else 0.55)
+            if (it.age != null) addStringProperty("age", it.age)
           }
         },
     )
@@ -601,6 +637,22 @@ private fun Style.addHistoryLayers() {
   // Always shown, also where names or other friends are in the way.
   addLayer(
       SymbolLayer("friends", FRIEND_SOURCE)
-          .withProperties(iconImage(get("picture")), iconAllowOverlap(true), iconIgnorePlacement(true)),
+          .withProperties(
+              iconImage(get("picture")),
+              iconOpacity(get("opacity")),
+              iconAllowOverlap(true),
+              iconIgnorePlacement(true),
+          ),
+  )
+  addLayer(
+      SymbolLayer("friend-ages", FRIEND_SOURCE)
+          .withFilter(has("age"))
+          .withProperties(
+              iconImage(get("age")),
+              iconAnchor(Property.ICON_ANCHOR_TOP),
+              iconOffset(arrayOf(0f, 20f)),
+              iconAllowOverlap(true),
+              iconIgnorePlacement(true),
+          ),
   )
 }

@@ -97,6 +97,9 @@ fun MapScreen(
   var mapFailed by remember { mutableStateOf(false) }
   var showAbout by remember { mutableStateOf(false) }
   var showFriends by remember { mutableStateOf(false) }
+  var friendsStart by remember { mutableStateOf<FriendStart?>(null) }
+  /** The id of the friend who was tapped on the map. */
+  var tapped by remember { mutableStateOf<String?>(null) }
   /** The friend to center on, and how many times one was picked. */
   var focus by remember { mutableStateOf<Pair<LivePosition, Int>?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
@@ -155,6 +158,7 @@ fun MapScreen(
         fitKey = showsHotspots to focus?.second,
         showPosition = access.isGranted,
         followRequest = follow,
+        onFriend = { tapped = it },
         onFailed = { mapFailed = it },
     )
     Column(
@@ -186,6 +190,7 @@ fun MapScreen(
                 if (relay == null) name else stringResource(R.string.friends_relay, name, relayState(relay)),
                 if (hasNews) Kit.summit else relay?.let(::relayColor),
             ) {
+              friendsStart = null
               showFriends = true
             }
             RoundButton(R.drawable.ic_info, stringResource(R.string.about)) { showAbout = true }
@@ -211,10 +216,24 @@ fun MapScreen(
         },
     )
   }
+  tapped?.let { id ->
+    FriendCard(
+        friends,
+        id,
+        access,
+        onOpen = {
+          tapped = null
+          friendsStart = FriendStart(id, isChanging = it)
+          showFriends = true
+        },
+        onClose = { tapped = null },
+    )
+  }
   if (showFriends) {
     FriendsSheet(
         friends,
         access,
+        friendsStart,
         onShow = {
           showFriends = false
           follow = 0
