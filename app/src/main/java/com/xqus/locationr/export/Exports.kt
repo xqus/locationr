@@ -52,6 +52,11 @@ enum class Period {
       }
 }
 
+/** Whether it is time to remind the user of a backup. A clock that was set back does not count as time passed. */
+fun needsBackup(lastBackup: Long, now: Long): Boolean = now - lastBackup >= BACKUP_DAYS * 24 * 60 * 60_000L
+
+const val BACKUP_DAYS = 14
+
 /**
  * Makes files of the history for the user to share or save, and reads backups.
  *
@@ -239,6 +244,9 @@ class Exports(
           }
     }
   }
+
+  /** True also if there never was one. */
+  fun needsBackup(): Boolean = needsBackup(settings.lastBackup, System.currentTimeMillis())
 
   /** A backup has left the app. */
   internal fun onKept() {

@@ -110,8 +110,9 @@ class BackupTest {
   @Test
   fun `nothing can be read without the password`() {
     val text = String(file(), Charsets.ISO_8859_1)
+    // Three letters, such as those of a post, would turn up by chance now and then.
     assertFalse(text.contains("Hytta"))
-    assertFalse(text.contains("ABC"))
+    assertFalse(text.contains("bryggerier"))
   }
 
   @Test

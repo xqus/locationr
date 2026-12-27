@@ -59,7 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.R
+import com.xqus.locationr.export.BACKUP_DAYS
 import com.xqus.locationr.geo.Grid
 import com.xqus.locationr.geo.Poi
 import com.xqus.locationr.geo.Pois
@@ -229,7 +231,17 @@ fun MapScreen(
               friendsStart = null
               showFriends = true
             }
-            RoundButton(R.drawable.ic_info, stringResource(R.string.about)) { showAbout = true }
+            // Backups are made in About, so look again once it is closed.
+            val needsBackup =
+                remember(showAbout) { (context.applicationContext as LocationrApp).exports.needsBackup() }
+            val about = stringResource(R.string.about)
+            RoundButton(
+                R.drawable.ic_info,
+                if (needsBackup) stringResource(R.string.about_no_backup, about, BACKUP_DAYS) else about,
+                if (needsBackup) Kit.summit else null,
+            ) {
+              showAbout = true
+            }
             RoundButton(R.drawable.ic_lock, stringResource(R.string.lock_now), onClick = onLock)
             RoundButton(R.drawable.ic_position, stringResource(R.string.my_position)) {
               access.use { follow++ }

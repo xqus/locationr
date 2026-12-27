@@ -40,6 +40,7 @@ import androidx.core.net.toUri
 import com.xqus.locationr.BuildConfig
 import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.R
+import com.xqus.locationr.export.BACKUP_DAYS
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -135,7 +136,14 @@ private fun Front(onOpen: (AboutPage) -> Unit, onClose: () -> Unit, onDelete: ()
           Column {
             HorizontalDivider(color = Kit.line)
             StorageRow()
-            LinkRow(stringResource(R.string.export), stringResource(R.string.export_hint)) { onOpen(AboutPage.Export) }
+            val app = LocalContext.current.applicationContext as LocationrApp
+            LinkRow(
+                stringResource(R.string.export),
+                stringResource(R.string.export_hint),
+                mark = if (app.exports.needsBackup()) stringResource(R.string.no_backup, BACKUP_DAYS) else null,
+            ) {
+              onOpen(AboutPage.Export)
+            }
             LinkRow(stringResource(R.string.privacy), stringResource(R.string.privacy_hint)) { onOpen(AboutPage.Privacy) }
             LinkRow(stringResource(R.string.license), stringResource(R.string.license_hint)) { onOpen(AboutPage.License) }
             LinkRow(stringResource(R.string.libraries), stringResource(R.string.libraries_hint)) { onOpen(AboutPage.Libraries) }
