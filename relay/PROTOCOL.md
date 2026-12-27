@@ -156,7 +156,13 @@ The plaintext is always 64 bytes:
 | 20 | 8 | When this message ends, Unix time in milliseconds. At most 24 hours after it was sent |
 | 28 | 8 | Latitude, IEEE 754 double |
 | 36 | 8 | Longitude, IEEE 754 double |
-| 44 | 20 | Zero |
+| 44 | 1 | Battery in percent, plus 1 |
+| 45 | 1 | Power: 1 not charging, 2 charging, 3 full |
+| 46 | 2 | Speed in tenths of km/h, plus 1, unsigned |
+| 48 | 2 | Course in whole degrees from true north, 0 to 359, plus 1, unsigned |
+| 50 | 2 | Metres above sea level, plus 1000, unsigned |
+| 52 | 1 | Network: 1 Wi-Fi, 2 mobile data |
+| 53 | 11 | Zero |
 
 | Flag | Meaning |
 | --- | --- |
@@ -166,6 +172,21 @@ The plaintext is always 64 bytes:
 
 Flags 2 and 4 came with version 0.9.0. A receiver ignores flags it does not know, so older versions
 show such a message as ordinary sharing until its end time.
+
+**The details, from offset 44,** are 0 when unknown, and a receiver shows nothing for what is 0 or outside
+its range. Versions up to 0.11.0 send zeros and ignore what is there, so each phone can be updated when it
+suits. A newer sender always knows its battery, so 0 there means an older version.
+
+- Battery, power and network are from when the message was sent. The rest is from when the position was
+  measured.
+- Speed and course are 0 in a message with flag 1, and when the position is over 2 minutes old as it is
+  sent. Course is also 0 below 3.6 km/h, where it is mostly noise.
+- Height must be above sea level. Android's plain `altitude` is above the ellipsoid, which is about 40 m off
+  in Norway. If the height above sea level is not known, or is less certain than 50 m, it is 0.
+- **No detail is a reason to send.** They are read when a message goes out anyway, so a friend can see an
+  older battery level for 15 minutes.
+- Left out on purpose, though OwnTracks can send them: the name and address of the Wi-Fi network and the names
+  of the user's zones, which tell more than the position does.
 
 The receiver refuses a position that was sent earlier than the newest one seen from this friend, or has an
 end time that has passed.
@@ -359,6 +380,7 @@ shown, so that Bob has to step past a missed one.
 - Alice message 1, the position above, nonce 0c to 17 (hex): `0c0d0e0f10111213141516175c36c87a4107c3dcf760a06f4a3d27392ff50ab5af4cd34224780d4734ad6f1c0f1cd989c454350e02f61df58d0991dc7a78c90a4b039f51aa1d78c0b26c6407a57d0b1dffbf6811ebf35b6f80079fa1f790d72b47811380e2559041ac543fb8f15c7d686724842b50b37b96b456414c533ad0e7ff249a67eba5a94609d99c8261163f4041`
 - Fingerprint: `35873 78483 37920 31040 35066 66158 88304 30443 75674 15812 92514 59917`
 - Upgrade token: `Ds-EwLDYNo_0InbiUS1kew`
+- The position above with 63 percent, charging, 4.8 km/h, 212 degrees, 642 m and mobile data (hex): `0100000c000001a2ae5c1500000001a2ae5c1cd0000001a2ae930380404e32786c22680a40154db8bac710cb4002003100d5066a020000000000000000000000`
 
 ## Version 1
 
