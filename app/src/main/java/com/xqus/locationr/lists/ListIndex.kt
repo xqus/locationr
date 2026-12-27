@@ -81,10 +81,13 @@ object ListIndex {
           list.places.flatMap { listOf(it.latitude, it.longitude) }.toDoubleArray(),
       )
 
+  private val MARKS = Regex("\\p{Mn}+")
+  private val SPACES = Regex("\\s+")
+
   /** Without accents and capitals, so that "more" finds "Møre" and "alesund" finds "Ålesund". */
   fun plain(text: String): String =
       Normalizer.normalize(text.lowercase().replace('ø', 'o').replace("æ", "ae"), Normalizer.Form.NFD)
-          .replace(Regex("\\p{Mn}+"), "")
+          .replace(MARKS, "")
           .trim()
-          .replace(Regex("\\s+"), " ")
+          .replace(SPACES, " ")
 }
