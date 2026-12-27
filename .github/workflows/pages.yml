@@ -4,7 +4,7 @@
 name: Website and F-Droid repository
 
 on:
-  # app.yml starts this when a release is published, after adding the APK.
+  # app.yml starts this after it has published a release.
   release:
     types: [edited, unpublished, deleted]
   push:

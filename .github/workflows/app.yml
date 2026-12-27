@@ -1,10 +1,15 @@
-# Tests and builds the app when it changes. When a release is published without an APK, this also
-# signs the APK, adds it to the release, and starts pages.yml, which puts it in the F-Droid repository.
+# Tests and builds the app when it changes.
+#
+# Raising versionCode on main releases the app: this then also signs the APK, publishes it as a GitHub
+# release with a tag, and starts pages.yml, which puts it in the F-Droid repository, and so on phones.
+# Pushing a version tag, such as v0.11.0, does the same.
 name: App
 
 on:
   push:
+    tags: ["v*"]
     branches: [main]
+    # Counts for main only. A tag always starts this.
     paths:
       - app/**
       - recorder/**
@@ -13,9 +18,7 @@ on:
       - gradle.properties
       - gradlew
       - .github/workflows/app.yml
-  release:
-    types: [published]
-  # To try a failed release again, start this with the release's tag as the branch.
+  # To try a failed release again.
   workflow_dispatch:
 
 permissions: {}
@@ -37,25 +40,34 @@ jobs:
         with:
           persist-credentials: false
       - id: release
-        name: Find out if there is a release to build for
-        if: github.ref_type == 'tag'
+        name: Find out if this is a new version
+        if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
         run: |
-          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq '.assets[].name')
-          if grep -q '\.apk$' <<< "$assets"; then
-            echo "::notice::$GITHUB_REF_NAME already has an APK."
-          else
-            name=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
-            code=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)
-            if [ "$GITHUB_REF_NAME" != "v$name" ]; then
-              echo "::error::The release is $GITHUB_REF_NAME, but the app is version $name."; exit 1
-            fi
-            if [ ! -f "fdroid/metadata/com.xqus.locationr/en-US/changelogs/$code.txt" ]; then
-              echo "::error::changelogs/$code.txt, which says what is new, is missing."; exit 1
-            fi
-            echo release=true >> "$GITHUB_OUTPUT"
+          name=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          code=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$name" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but the app is version $name."; exit 1
           fi
+          # Fails when there is no release yet, which is the normal case for a new version.
+          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$name" --jq '.assets[].name') || assets=
+          if grep -q '\.apk$' <<< "$assets"; then
+            echo "::notice::Version $name is already released, so this does not release anything."
+            exit
+          fi
+          newest=$(curl -fsS --retry 3 "$INDEX" | jq '[.packages[].versions[].manifest.versionCode] | max')
+          if [ "$code" -le "$newest" ]; then
+            echo "::error::Version $name needs a versionCode above $newest, which is released."; exit 1
+          fi
+          news="fdroid/metadata/com.xqus.locationr/en-US/changelogs/$code.txt"
+          if [ ! -s "$news" ]; then
+            echo "::error::$news, which says what is new, is missing."; exit 1
+          fi
+          mkdir -p app/build/outputs/apk/release
+          sed 's/^• /- /' "$news" > app/build/outputs/apk/release/notes.md
+          echo "release=$name" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
+          INDEX: https://xqus.github.io/locationr/fdroid/repo/index-v2.json
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -64,7 +76,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/apk/release/notes.md
           if-no-files-found: error
           retention-days: 7
 
@@ -72,8 +86,12 @@ jobs:
     needs: build
     if: needs.build.outputs.release
     runs-on: ubuntu-24.04
+    # One at a time, so that two pushes can't release the same version.
+    concurrency: release
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.release }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -84,7 +102,7 @@ jobs:
           export PASSWORD=${KEY%%:*}
           echo "::add-mask::$PASSWORD"
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          apk="locationr-${GITHUB_REF_NAME#v}.apk"
+          apk="locationr-$VERSION.apk"
           trap 'rm -f key.p12' EXIT
           (umask 077; printf %s "${KEY#*:}" | base64 -d > key.p12)
           "$tools/apksigner" sign --ks key.p12 --ks-pass env:PASSWORD --v1-signing-enabled false \
@@ -93,14 +111,26 @@ jobs:
           grep -q "SHA-256 digest: $CERTIFICATE\$" certificate.txt
         env:
           KEY: ${{ secrets.LOCATIONR_SIGNING_KEY }}
-      - run: gh release upload "$GITHUB_REF_NAME" "locationr-${GITHUB_REF_NAME#v}.apk" --repo "$GITHUB_REPOSITORY"
+      - name: Publish the release
+        run: |
+          apk="locationr-$VERSION.apk"
+          if assets=$(gh release view "v$VERSION" --json assets --jq '.assets[].name' 2> /dev/null); then
+            # Made with GitHub's release form, or by another run just before this one.
+            grep -qx "$apk" <<< "$assets" || gh release upload "v$VERSION" "$apk"
+          else
+            gh release create "v$VERSION" "$apk" --target "$GITHUB_SHA" \
+              --title "Locationr $VERSION" --notes-file notes.md
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
 
   fdroid:
     needs: [build, sign]
-    # Also when the release came with an APK, and so there was nothing to sign.
-    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.build.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.sign.result) }}
+    # For a tag also when there was nothing to sign, because the release already had an APK.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.sign.result == 'success' || (needs.sign.result == 'skipped' && github.ref_type == 'tag'))
     runs-on: ubuntu-24.04
     permissions:
       actions: write
