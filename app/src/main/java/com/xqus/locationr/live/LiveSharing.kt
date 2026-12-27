@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.owntracks.android.services.MonitoringMode
 import org.owntracks.android.services.Recorder
 
 /**
@@ -142,6 +143,7 @@ class LiveSharing(private val context: Context, private val monitor: RelayMonito
             location.longitude,
             if (location.hasAccuracy()) location.accuracy else Float.NaN,
             location.time,
+            isClose = Recorder.mode.value == MonitoringMode.Move,
         )
     phone.onLocation(location)
     scope.launch { if (outbox.offer(fix, plannedAt)) work() }

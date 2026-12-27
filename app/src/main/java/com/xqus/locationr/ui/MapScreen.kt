@@ -338,7 +338,7 @@ private fun around(place: Poi): List<Pair<Double, Double>> {
 }
 
 /** The time now if positions are being recorded, so that the last one still holds. */
-private fun recordingNow() = System.currentTimeMillis().takeIf { Recorder.recording.value }
+private fun recordingNow() = System.currentTimeMillis().takeIf { Recorder.isFollowing }
 
 private fun routes(summary: Summary, history: History, period: Pair<Long, Long>): MapContent {
   val (from, until) = period

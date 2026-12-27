@@ -82,7 +82,7 @@ The newest position is encrypted on the phone to that friend, with a new key for
 left in a mailbox on a relay that the user picks; only its own successor replaces it, so the relay holds no history.
 The relay sees when mailboxes are used and from which IP address, but not who or where anyone is.
 Pausing the recorder ends sharing. To spare the battery, `Outbox` sends after 50 m or 15 minutes, at
-most once a minute, waits longer after each failure, and does not try without a network. Friends'
+most once a minute, or every 10 seconds in Move mode and when 250 m have passed since the last one. It waits longer after each failure, and does not try without a network. Friends'
 positions are fetched only while the map is on screen. The app shows whether the relay answers (`GET /health`) and counts,
 on the phone, what passes through it. Release builds accept only `https` relay addresses.
 

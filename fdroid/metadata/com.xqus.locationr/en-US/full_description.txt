@@ -12,8 +12,10 @@ See how much you have covered
 • Lists of places to visit, such as peaks, landmarks and breweries, with how many you have been to
 
 Record your way
-• Everyday mode records about once a minute while you move
-• Hike mode records every 5 seconds and uses more battery
+• Everyday mode records about once a minute while you move, and more often when you go fast
+• Move mode records every 10 seconds and uses more battery
+• Significant mode records only every 500 m and saves battery
+• Manual mode records only when you say so
 • Pause whenever you like
 
 Share only what you choose

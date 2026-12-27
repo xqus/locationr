@@ -2,21 +2,30 @@ package org.owntracks.android.services
 
 // Derived from OwnTracks' BackgroundService. Modified for Locationr, 2026: messaging, contacts,
 // geofences and geocoding are removed, the foreground service type is "location", and accepted
-// fixes go to Recorder.sink. The app can change the notification.
+// fixes go to Recorder.sink. The app can change the notification. Fast movement is followed closely,
+// and the location ping looks for a new position instead of repeating the last one.
 
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
 import android.location.Location
+import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
 import android.os.SystemClock
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -26,23 +35,37 @@ import org.owntracks.android.location.LocationCallback
 import org.owntracks.android.location.LocationProviderClient
 import org.owntracks.android.location.LocationRequest
 import org.owntracks.android.location.LocationResult
-import org.owntracks.android.location.LocatorPriority
 import org.owntracks.android.recorder.R
 
 class BackgroundService : LifecycleService() {
   private lateinit var locationProviderClient: LocationProviderClient
   private val locationThread = HandlerThread("locations")
-  private val processor = LocationProcessor { a, b ->
+  /** Everything about locations runs on this. */
+  private lateinit var handler: Handler
+  private lateinit var checkAlarm: PendingIntent
+  private lateinit var checkLock: PowerManager.WakeLock
+  private val alarms by lazy { getSystemService(AlarmManager::class.java) }
+  private val distance = { a: Fix, b: Fix ->
     FloatArray(1)
         .also { Location.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude, it) }[0]
   }
+  private val processor = LocationProcessor(distance)
+  private val pace = Pace(distance)
 
-  private val callback =
+  private val callback = callback({ onLocationChanged(it) })
+  private val checkCallback = callback(::onChecked) { onChecked(null) }
+  private val onceCallback = callback(::onFoundOnce) { onFoundOnce(null) }
+
+  private val checkReceiver =
+      object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = check()
+      }
+
+  private fun callback(onLocation: (Location) -> Unit, onError: () -> Unit = {}) =
       object : LocationCallback {
-        override fun onLocationResult(locationResult: LocationResult) =
-            onLocationChanged(locationResult.lastLocation)
+        override fun onLocationResult(locationResult: LocationResult) = onLocation(locationResult.lastLocation)
 
-        override fun onLocationError() {}
+        override fun onLocationError() = onError()
 
         override fun onLocationAvailability(locationAvailability: LocationAvailability) {}
       }
@@ -52,10 +75,31 @@ class BackgroundService : LifecycleService() {
     Recorder.isServiceRunning = true
     locationProviderClient = AospLocationProviderClient(applicationContext)
     locationThread.start()
+    handler = Handler(locationThread.looper)
+    checkLock =
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "locationr:check")
+            .apply { setReferenceCounted(false) }
+    checkAlarm =
+        PendingIntent.getBroadcast(
+            this,
+            0,
+            Intent(ACTION_CHECK).setPackage(packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    ContextCompat.registerReceiver(
+        this,
+        checkReceiver,
+        IntentFilter(ACTION_CHECK),
+        null,
+        handler,
+        ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
     lifecycleScope.launch {
       // The first value is the mode that onStartCommand already uses.
-      Recorder.mode.drop(1).collect { setupLocationRequest() }
+      Recorder.mode.drop(1).collect { handler.post(::startMode) }
     }
+    lifecycleScope.launch { Recorder.requests.collect { handler.post(::recordOnce) } }
     lifecycleScope.launch {
       Recorder.notice.drop(1).collect {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID_ONGOING, notification())
@@ -65,7 +109,13 @@ class BackgroundService : LifecycleService() {
 
   override fun onDestroy() {
     Recorder.isServiceRunning = false
-    locationProviderClient.removeLocationUpdates(callback)
+    unregisterReceiver(checkReceiver)
+    // After what is already waiting there, which could ask for locations.
+    handler.post {
+      locationProviderClient.removeLocationUpdates(callback)
+      alarms.cancel(checkAlarm)
+      if (checkLock.isHeld) checkLock.release()
+    }
     locationThread.quitSafely()
     stopForeground(STOP_FOREGROUND_REMOVE)
     super.onDestroy()
@@ -77,7 +127,7 @@ class BackgroundService : LifecycleService() {
       stopSelf()
       return START_NOT_STICKY
     }
-    setupLocationRequest()
+    handler.post(::startMode)
     return START_STICKY
   }
 
@@ -110,20 +160,102 @@ class BackgroundService : LifecycleService() {
     super.onTaskRemoved(rootIntent)
   }
 
+  private fun startMode() {
+    pace.reset()
+    setupLocationRequest()
+    if (Recorder.mode.value == MonitoringMode.Significant) planCheck(AFTER_MOVING) else alarms.cancel(checkAlarm)
+  }
+
   private fun onLocationChanged(location: Location) {
-    if (!Recorder.recording.value) return
-    val fix =
-        Fix(
-            location.time,
-            location.latitude,
-            location.longitude,
-            if (location.hasAccuracy()) location.accuracy else Float.MAX_VALUE,
-            location.provider,
-        )
-    val verdict = processor.process(fix, Recorder.mode.value, Recorder.nextFixStartsNewTrack)
-    if (verdict == Verdict.Drop) return
+    val mode = Recorder.mode.value
+    // One could be on its way when the mode changes.
+    if (mode == MonitoringMode.Manual) return
+    val fix = location.toFix()
+    val hasNewPace = pace.follow(fix, mode)
+    if (hasNewPace) setupLocationRequest()
+    val isRecorded = record(location, fix, mode)
+    if (isRecorded && mode == MonitoringMode.Significant || hasNewPace && pace.isFast) planCheck(AFTER_MOVING)
+  }
+
+  /** True if it was worth keeping. */
+  private fun record(
+      location: Location,
+      fix: Fix,
+      mode: MonitoringMode,
+      startsNewTrack: Boolean = Recorder.nextFixStartsNewTrack,
+      displacementMeters: Float = mode.displacementMeters,
+  ): Boolean {
+    if (!Recorder.recording.value) return false
+    val verdict = processor.process(fix, mode, startsNewTrack, displacementMeters)
+    if (verdict == Verdict.Drop) return false
     Recorder.nextFixStartsNewTrack = false
     Recorder.sink.record(location, startsNewTrack = verdict == Verdict.RecordAsNewTrack)
+    return true
+  }
+
+  private fun Location.toFix() =
+      Fix(
+          time,
+          latitude,
+          longitude,
+          if (hasAccuracy()) accuracy else Float.MAX_VALUE,
+          provider,
+          if (hasSpeed()) speed * 3.6 else null,
+      )
+
+  /**
+   * The location ping of OwnTracks. Significant mode can stop up to 500 m before the place where the
+   * phone ends up, so this finds out where that is.
+   */
+  private fun planCheck(delay: Duration) =
+      alarms.setAndAllowWhileIdle(
+          AlarmManager.ELAPSED_REALTIME_WAKEUP,
+          SystemClock.elapsedRealtime() + delay.inWholeMilliseconds,
+          checkAlarm,
+      )
+
+  private fun check() {
+    if (!hasLocationPermission()) return
+    // Without a signal, as in a garage, nothing else would end it.
+    if (pace.rest(System.currentTimeMillis())) setupLocationRequest()
+    if (Recorder.mode.value != MonitoringMode.Significant) {
+      if (pace.isFast) planCheck(AFTER_MOVING)
+      return
+    }
+    planCheck(WHILE_STILL)
+    // The phone may sleep again when this returns, and Android gives up after 30 seconds.
+    checkLock.acquire(CHECK_LIMIT.inWholeMilliseconds)
+    try {
+      locationProviderClient.singleHighAccuracyLocation(checkCallback, locationThread.looper)
+    } catch (_: SecurityException) {
+      onChecked(null)
+    }
+  }
+
+  private fun onChecked(location: Location?) {
+    val mode = Recorder.mode.value
+    if (location != null && mode == MonitoringMode.Significant) {
+      val hasMoved = record(location, location.toFix(), mode, displacementMeters = CHECK_METERS)
+      if (hasMoved) planCheck(AFTER_MOVING)
+    }
+    if (checkLock.isHeld) checkLock.release()
+  }
+
+  private fun recordOnce() {
+    if (Recorder.mode.value != MonitoringMode.Manual) return
+    try {
+      locationProviderClient.singleHighAccuracyLocation(onceCallback, locationThread.looper)
+    } catch (_: SecurityException) {
+      onFoundOnce(null)
+    }
+  }
+
+  private fun onFoundOnce(location: Location?) {
+    val mode = Recorder.mode.value
+    if (mode != MonitoringMode.Manual) return
+    val isRecorded = location != null && record(location, location.toFix(), mode, startsNewTrack = true)
+    val text = if (isRecorded) R.string.recorder_found else R.string.recorder_not_found
+    mainExecutor.execute { Toast.makeText(this, text, Toast.LENGTH_LONG).show() }
   }
 
   private fun hasLocationPermission() = isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -143,12 +275,15 @@ class BackgroundService : LifecycleService() {
   private fun setupLocationRequest() {
     if (!hasLocationPermission()) return
     val mode = Recorder.mode.value
+    if (mode == MonitoringMode.Manual) return locationProviderClient.removeLocationUpdates(callback)
+    val rate = if (pace.isFast) MonitoringMode.Move else mode
     val request =
         LocationRequest(
-            fastestInterval = mode.interval,
-            smallestDisplacement = mode.displacementMeters,
-            priority = LocatorPriority.HighAccuracy,
-            interval = mode.interval,
+            fastestInterval = rate.interval,
+            // While it is fast, a phone that has stopped must be noticed too.
+            smallestDisplacement = if (pace.isFast) 0f else mode.displacementMeters,
+            priority = rate.priority,
+            interval = rate.interval,
         )
     try {
       locationProviderClient.requestLocationUpdates(request, callback, locationThread.looper)
@@ -164,5 +299,14 @@ class BackgroundService : LifecycleService() {
   private companion object {
     const val NOTIFICATION_ID_ONGOING = 1
     val TASK_REMOVED_RESTART_DELAY = 5.seconds
+    const val ACTION_CHECK = "org.owntracks.android.CHECK"
+
+    /** Less than the 10 minutes that make a stay, or there would be one on the way. */
+    val AFTER_MOVING = 5.minutes
+
+    /** Just before friends are told every 15 minutes that the phone is still there. */
+    val WHILE_STILL = 14.minutes
+    val CHECK_LIMIT = 35.seconds
+    const val CHECK_METERS = 30f
   }
 }

@@ -18,7 +18,9 @@
     <string name="days_30">30 days</string>
     <string name="nothing_yet">Nothing recorded here yet.</string>
     <string name="mode_everyday">Everyday</string>
-    <string name="mode_hike">Hike</string>
+    <string name="mode_move">Move</string>
+    <string name="mode_significant">Significant</string>
+    <string name="mode_manual">Manual</string>
     <string name="location_needed">Locationr needs your precise location to record where you go.</string>
     <string name="location_off">Location is turned off on this phone.</string>
     <string name="allow">Allow</string>
@@ -153,10 +155,13 @@
     <string name="period_title">Show on the map</string>
     <string name="mode_button">Recording mode: %s. Change</string>
     <string name="mode_title">Recording mode</string>
-    <string name="mode_everyday_hint">Records in the background, about once a minute while you move.</string>
-    <string name="mode_hike_hint">Records every 5 seconds. Uses more battery.</string>
+    <string name="mode_everyday_hint">About once a minute while you move, and more often when you go fast.</string>
+    <string name="mode_move_hint">Every 10 seconds while you move. For hikes. Uses the most battery.</string>
+    <string name="mode_significant_hint">Only every 500 m. Saves battery, but misses details, short walks and some visits.</string>
+    <string name="mode_manual_hint">Only when you tap Record now. Friends you share with see only those positions.</string>
+    <string name="record_now">Record now</string>
     <string name="mode_paused">Paused</string>
-    <string name="mode_paused_hint">Records nothing until you pick another mode.</string>
+    <string name="mode_paused_hint">Nothing until you pick another mode.</string>
 
     <string name="tab_map">Map</string>
     <string name="tab_timeline">Timeline</string>

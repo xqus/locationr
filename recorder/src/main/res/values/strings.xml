@@ -3,4 +3,6 @@
     <string name="recorder_channel">Recording</string>
     <string name="recorder_title">Recording where you go</string>
     <string name="recorder_text">Stored encrypted on this phone</string>
+    <string name="recorder_found">Position recorded</string>
+    <string name="recorder_not_found">Could not find out where you are. Try again in the open.</string>
 </resources>

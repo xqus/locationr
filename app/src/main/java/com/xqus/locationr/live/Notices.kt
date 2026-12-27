@@ -27,7 +27,7 @@ internal class Notices(private val context: Context) {
   /** On the ongoing notification while the phone records. */
   fun recording(mode: MonitoringMode, shares: List<Share>): RecorderNotice {
     val live = shares.filter { it.isLive }
-    val others = MonitoringMode.entries.filter { it != mode }.map(::pick) + action(R.string.pause, NoticeReceiver.PAUSE)
+    val others = actions(mode, isSharing = live.isNotEmpty())
     val recording = context.getString(R.string.notice_recording, context.getString(label(mode)))
     if (live.isEmpty()) {
       return RecorderNotice(recording, context.getString(R.string.notice_stored), actions = others)
@@ -77,7 +77,7 @@ internal class Notices(private val context: Context) {
             context.getString(R.string.mode_paused),
             ended ?: nothing,
             lines = listOfNotNull(nothing, ended),
-            actions = MonitoringMode.entries.map(::pick),
+            actions = AUTOMATIC.map(::pick),
             publicTitle = if (ended == null) null else context.getString(R.string.mode_paused),
         )
     manager.notify(PAUSED_ID, notice.build(context, isOngoing = false))
@@ -103,12 +103,23 @@ internal class Notices(private val context: Context) {
   /** Like the rest of the app, in English. */
   private fun names(names: List<String>) = ListFormatter.getInstance(Locale.UK).format(names)
 
+  /** Android shows three buttons, and the one that stops the sharing is the first of them. */
+  private fun actions(mode: MonitoringMode, isSharing: Boolean): List<RecorderNotice.Action> {
+    val first = if (mode == MonitoringMode.Manual) listOf(action(R.string.record_now, NoticeReceiver.RECORD)) else emptyList()
+    // Those after the current one, and then from the start, so that repeated taps reach them all.
+    val others = AUTOMATIC.drop(AUTOMATIC.indexOf(mode) + 1) + AUTOMATIC.takeWhile { it != mode }
+    val room = (if (isSharing) 1 else 2) - first.size
+    return first + others.distinct().take(room).map(::pick) + action(R.string.pause, NoticeReceiver.PAUSE)
+  }
+
   private fun pick(mode: MonitoringMode) = action(label(mode), mode.name)
 
   private fun label(mode: MonitoringMode) =
       when (mode) {
-        MonitoringMode.Significant -> R.string.mode_everyday
-        MonitoringMode.Move -> R.string.mode_hike
+        MonitoringMode.Move -> R.string.mode_move
+        MonitoringMode.Everyday -> R.string.mode_everyday
+        MonitoringMode.Significant -> R.string.mode_significant
+        MonitoringMode.Manual -> R.string.mode_manual
       }
 
   private fun action(label: Int, action: String) =
@@ -129,6 +140,9 @@ internal class Notices(private val context: Context) {
     private const val PAUSED_ID = 2
     private const val MOST_LINES = 4
 
+    /** The modes that record by themselves. */
+    private val AUTOMATIC = MonitoringMode.entries - MonitoringMode.Manual
+
     /** The first to end comes first. */
     fun endings(live: List<Share>): List<Ending> =
         live.groupBy({ it.until }, { it.friendName }).map { (until, names) -> Ending(until, names) }.sortedBy { it.until }
@@ -139,6 +153,7 @@ internal class Notices(private val context: Context) {
 class NoticeReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action == PAUSE) return pause(context)
+    if (intent.action == RECORD) return Recorder.recordOnce()
     val mode = MonitoringMode.entries.firstOrNull { it.name == intent.action } ?: return
     Recorder.setMode(context, mode)
     if (Recorder.recording.value) return
@@ -167,5 +182,6 @@ class NoticeReceiver : BroadcastReceiver() {
     /** Android gives a receiver 10 seconds. */
     private const val MOST_MILLIS = 9_000L
     const val PAUSE = "pause"
+    const val RECORD = "record"
   }
 }

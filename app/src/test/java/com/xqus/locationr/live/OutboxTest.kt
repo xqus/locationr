@@ -142,6 +142,25 @@ class OutboxTest {
   }
 
   @Test
+  fun `an hour driving, with a position every ten seconds`() {
+    begin(share("A"))
+    // 80 km/h, so 250 m takes 11 seconds.
+    pass(HOUR, fixEvery = 10 * SECOND) { (it - start) / 1000.0 * 80 / 3.6 }
+    assertEquals(180.0, puts.size.toDouble(), 2.0)
+  }
+
+  @Test
+  fun `someone who runs in move mode is followed closely`() {
+    begin(share("A"))
+    // 12 km/h, so 50 m takes 15 seconds.
+    for (second in 10..600 step 10) {
+      now = start + second * SECOND
+      offer(fix(second * 12 / 3.6).copy(isClose = true))
+    }
+    assertEquals(31, puts.size)
+  }
+
+  @Test
   fun `a late alarm does not hold back a phone that moves`() {
     begin(share("A"))
     // As in LiveSharing, the alarm is set once and is not asked for again.

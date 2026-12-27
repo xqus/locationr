@@ -25,16 +25,27 @@ class LocationProcessorTest {
       assertEquals(Verdict.Drop, process(fix(0, 0.0, 500f), startsNewTrack = true))
 
   @Test
-  fun `walking is recorded in hike mode`() {
+  fun `walking is recorded in move mode`() {
     startAtZero()
-    assertEquals(Verdict.Record, process(fix(5, 7.0)))
-    assertEquals(Verdict.Record, process(fix(10, 14.0)))
+    assertEquals(Verdict.Record, process(fix(10, 12.0)))
+    assertEquals(Verdict.Record, process(fix(20, 24.0)))
   }
 
   @Test
   fun `jitter while still is dropped`() {
     startAtZero()
-    assertEquals(Verdict.Drop, process(fix(60, 35.0, 40f), MonitoringMode.Significant))
+    assertEquals(Verdict.Drop, process(fix(60, 35.0, 40f), MonitoringMode.Everyday))
+  }
+
+  @Test
+  fun `significant mode waits for 500 m, unless it is checking where the phone is`() {
+    startAtZero()
+    assertEquals(Verdict.Drop, process(fix(60, 450.0), MonitoringMode.Significant))
+    assertEquals(Verdict.Record, process(fix(120, 510.0), MonitoringMode.Significant))
+    assertEquals(
+        Verdict.Record,
+        processor.process(fix(420, 700.0), MonitoringMode.Significant, false, displacementMeters = 30f),
+    )
   }
 
   @Test
@@ -68,6 +79,6 @@ class LocationProcessorTest {
     assertEquals(Verdict.RecordAsNewTrack, process(fix(0, 8_000_000.0), startsNewTrack = true))
     assertEquals(Verdict.Drop, process(fix(5, 0.0)))
     assertEquals(Verdict.RecordAsNewTrack, process(fix(10, 7.0)))
-    assertEquals(Verdict.Record, process(fix(15, 14.0)))
+    assertEquals(Verdict.Record, process(fix(20, 18.0)))
   }
 }
