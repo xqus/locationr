@@ -3,6 +3,7 @@ package com.xqus.locationr.lists
 import android.content.Context
 import com.xqus.locationr.BuildConfig
 import com.xqus.locationr.geo.PlaceList
+import com.xqus.locationr.vault.SavedList
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -19,6 +20,10 @@ import kotlinx.coroutines.withContext
 
 /** The lists the user has. A list that is off keeps its visits, but is not on the map. */
 class MyList(val list: PlaceList, val isOn: Boolean)
+
+/** What to take from a backup: the lists that are not on this phone. */
+fun toRestore(saved: List<SavedList>, added: Set<String>): List<SavedList> =
+    saved.distinctBy { it.id }.filter { it.id !in added && ListIndex.isId(it.id) }
 
 /**
  * The place lists. There are none until the user adds one, which downloads it from the project's
@@ -74,6 +79,30 @@ class PlaceLists(context: Context) {
     changed.forEach(::download)
     prefs.edit().putLong(CHECKED, now).apply()
     if (changed.isEmpty()) indexFlow.value = entries else read()
+  }
+
+  /** What a backup needs to bring the user's lists to another phone. */
+  suspend fun saved(): List<SavedList> = locked {
+    if (mineFlow.value == null) read()
+    mineFlow.value.orEmpty().map { SavedList(it.list.id, it.isOn, file(it.list.id).readText()) }
+  }
+
+  /**
+   * Adds the lists that are not here, without a download, and leaves those that are here as they are.
+   *
+   * @return whether any was added
+   */
+  suspend fun restore(saved: List<SavedList>): Boolean = locked {
+    val new = toRestore(saved, ids(ADDED)).filter { PlaceList.parse(it.id, it.text) != null }
+    if (new.isEmpty()) return@locked false
+    new.forEach { write(file(it.id), it.text.toByteArray()) }
+    prefs
+        .edit()
+        .putStringSet(ADDED, ids(ADDED) + new.map { it.id })
+        .putStringSet(OFF, ids(OFF) + new.filter { !it.isOn }.map { it.id })
+        .apply()
+    read()
+    true
   }
 
   /** Back to how the app came. */

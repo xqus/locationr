@@ -62,7 +62,7 @@ and downloads the ones that someone adds.
 
 Android destroys the key if the phone's screen lock is removed. So the user can
 make a backup, a file sealed with a key made from a password (PBKDF2, AES-256-GCM, see
-`vault/Backup.kt`). It holds positions, scanned posts and zones, but no friends, because their keys
+`vault/Backup.kt`). It holds positions, scanned posts, zones and the choice of place lists, but no friends, because their keys
 may be used by one phone only. The history can also be exported as GPX, which is not encrypted.
 
 ## Map

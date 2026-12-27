@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.xqus.locationr.LocationrApp
+import com.xqus.locationr.lists.PlaceLists
 import com.xqus.locationr.live.Settings
 import com.xqus.locationr.live.VaultLockedException
 import com.xqus.locationr.track.Gpx
@@ -57,7 +58,12 @@ enum class Period {
  * It lives as long as the app and not as long as a page, because the app can lock while the user
  * looks for a place in another app. Only one file is kept, in the app's cache.
  */
-class Exports(private val context: Context, private val vault: Vault, private val settings: Settings) {
+class Exports(
+    private val context: Context,
+    private val vault: Vault,
+    private val settings: Settings,
+    private val lists: PlaceLists,
+) {
   sealed interface Making {
     data object Idle : Making
 
@@ -91,7 +97,14 @@ class Exports(private val context: Context, private val vault: Vault, private va
     /** The file could not be read, or the history not be written. */
     data object Failed : Restoring
 
-    data class Done(val positions: Int, val posts: Int, val zones: Int, val skipped: Int) : Restoring
+    data class Done(
+        val positions: Int,
+        val posts: Int,
+        val zones: Int,
+        val skipped: Int,
+        /** Whether any place list was added. */
+        val hasLists: Boolean,
+    ) : Restoring
   }
 
   class Picked(val uri: Uri, val name: String, val size: Long?)
@@ -138,7 +151,7 @@ class Exports(private val context: Context, private val vault: Vault, private va
 
   fun makeBackup(password: String) =
       make("locationr-backup-${LocalDate.now()}$BACKUP_ENDING") { file ->
-        val contents = vault.contents()
+        val contents = vault.contents().copy(lists = lists.saved())
         file.outputStream().buffered().use { Backup.write(contents, password, it) }
         true
       }
@@ -158,7 +171,7 @@ class Exports(private val context: Context, private val vault: Vault, private va
   }
 
   /** @param write gives false if there is nothing to write */
-  private fun make(name: String, write: (File) -> Boolean) {
+  private fun make(name: String, write: suspend (File) -> Boolean) {
     if (_making.value == Making.Working) return
     _making.value = Making.Working
     _saving.value = Saving.No
@@ -266,9 +279,16 @@ class Exports(private val context: Context, private val vault: Vault, private va
               val input = context.contentResolver.openInputStream(file.uri) ?: throw IOException("No input")
               val backup = input.use { Backup.read(it, password) }
               val added = vault.restore(backup)
+              val hasLists = lists.restore(backup.lists)
               // What is in the file twice was not on the phone because of that.
               val different = backup.missingIn(BackupContents(emptyList(), emptyList(), emptyList()))
-              Restoring.Done(added.points.size, added.posts.size, added.zones.size, different.count - added.count)
+              Restoring.Done(
+                  added.points.size,
+                  added.posts.size,
+                  added.zones.size,
+                  different.count - added.count,
+                  hasLists,
+              )
             } catch (e: BackupException) {
               Restoring.Refused(e.reason)
             } catch (_: VaultLockedException) {

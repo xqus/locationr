@@ -40,7 +40,7 @@ class LocationrApp : Application() {
     settings = Settings(this)
     monitor = RelayMonitor(this, settings)
     live = LiveSharing(this, monitor, vault)
-    exports = Exports(this, vault, settings)
+    exports = Exports(this, vault, settings, lists)
     exports.init()
     Recorder.init(this) { location, startsNewTrack ->
       live.onPosition(location)
