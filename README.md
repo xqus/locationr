@@ -60,7 +60,10 @@ by `tools/build_lists.py`, and the app downloads the ones that someone adds.
 3. After an unlock, segment keys are re-sealed with a master key that is held in memory until the
    app locks: at once when the screen turns off, or 30 seconds after leaving the app.
 
-Android destroys the key if the phone's screen lock is removed. There is no backup yet.
+Android destroys the key if the phone's screen lock is removed. So the user can
+make a backup, a file sealed with a key made from a password (PBKDF2, AES-256-GCM, see
+`vault/Backup.kt`). It holds positions, scanned posts and zones, but no friends, because their keys
+may be used by one phone only. The history can also be exported as GPX, which is not encrypted.
 
 ## Map
 

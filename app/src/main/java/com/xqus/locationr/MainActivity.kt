@@ -1,5 +1,6 @@
 package com.xqus.locationr
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -8,10 +9,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xqus.locationr.export.Exports
 import com.xqus.locationr.ui.HomeScreen
 import com.xqus.locationr.ui.LocationrTheme
 import com.xqus.locationr.ui.LockScreen
@@ -20,6 +23,15 @@ import org.owntracks.android.services.Recorder
 class MainActivity : ComponentActivity() {
   private val app
     get() = application as LocationrApp
+
+  // Here and not on the pages, which are gone if the app locks before the user has picked a place.
+  private val savePlace =
+      registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.data?.let(app.exports::saveTo)
+      }
+
+  private val backupPlace =
+      registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) app.exports.pick(it) }
 
   /** Ask by itself once each time the app is opened. After a cancel, the button asks again. */
   private var askOnResume = true
@@ -66,6 +78,27 @@ class MainActivity : ComponentActivity() {
       }
     }
   }
+
+  /** False if the phone has no app for picking files. */
+  fun askWhereToSave(name: String): Boolean = open {
+    savePlace.launch(
+        Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(Exports.type(name))
+            .putExtra(Intent.EXTRA_TITLE, name),
+    )
+  }
+
+  /** Any type, because other apps don't know the ending. */
+  fun askForBackup(): Boolean = open { backupPlace.launch(arrayOf("*/*")) }
+
+  private fun open(launch: () -> Unit): Boolean =
+      try {
+        launch()
+        true
+      } catch (_: ActivityNotFoundException) {
+        false
+      }
 
   override fun onStart() {
     super.onStart()

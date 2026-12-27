@@ -1,6 +1,7 @@
 package com.xqus.locationr
 
 import android.app.Application
+import com.xqus.locationr.export.Exports
 import com.xqus.locationr.lists.PlaceLists
 import com.xqus.locationr.live.LiveSharing
 import com.xqus.locationr.live.RelayMonitor
@@ -27,6 +28,9 @@ class LocationrApp : Application() {
   lateinit var live: LiveSharing
     private set
 
+  lateinit var exports: Exports
+    private set
+
   val lists by lazy { PlaceLists(this) }
 
   override fun onCreate() {
@@ -36,6 +40,8 @@ class LocationrApp : Application() {
     settings = Settings(this)
     monitor = RelayMonitor(this, settings)
     live = LiveSharing(this, monitor, vault)
+    exports = Exports(this, vault, settings)
+    exports.init()
     Recorder.init(this) { location, startsNewTrack ->
       live.onPosition(location)
       vault.append(
@@ -56,6 +62,8 @@ class LocationrApp : Application() {
   fun startOver() {
     live.endAll()
     settings.clearSharing()
+    settings.lastBackup = 0
+    exports.clear()
     monitor.clear()
     lists.clear()
     lock.startOver()

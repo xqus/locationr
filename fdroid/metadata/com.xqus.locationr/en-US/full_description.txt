@@ -27,7 +27,7 @@ Background location
 Locationr collects location data to build your travel history, routes, visited places and coverage, and to share your live position with friends you pick, even when the app is closed or not in use. You choose whether to allow this, and you can pause it at any time. Your history stays on your phone. Your live position leaves it only while you share it.
 
 Good to know
-• There is no backup yet. Your history is lost if you uninstall the app or remove the phone's screen lock.
+• Your history is lost if you uninstall the app or remove the phone's screen lock, unless you have made a backup. You make one yourself in the app: a file locked with your password, to keep in OneDrive, Dropbox or wherever you like. You can also export your routes as GPX.
 • The map needs internet and comes from OpenFreeMap, which can see which area you look at. You can pick another map server. Recording works without internet.
 • Mountains cover Norway only, for now.
 

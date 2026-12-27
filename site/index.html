@@ -68,7 +68,7 @@ h1,h2,h3{font-family:"Bricolage Grotesque","Figtree",system-ui,sans-serif;letter
 </div>
 <div style="flex: 0 1 290px; min-width: 220px; margin: 0 auto -1px; position: relative; padding-bottom: 56px;">
 <div aria-hidden="true" style="position: absolute; top: -22px; left: -64px; width: 128px; height: 128px; border-radius: 50%; background: #E3A21A;"></div>
-<img class="phone" src="assets/1-map.webp" alt="The Locationr map with a day's walk drawn as a green line" style="position: relative; max-width: 290px;">
+<img class="phone" src="assets/1-map.webp" alt="The Locationr map with a day's walk drawn as a green line, peaks along it and two friends shown as circles" style="position: relative; max-width: 290px;">
 </div>
 </div>
 </div>
@@ -79,7 +79,7 @@ h1,h2,h3{font-family:"Bricolage Grotesque","Figtree",system-ui,sans-serif;letter
 <div class="row">
 <div class="pair">
 <img loading="lazy" class="phone" src="assets/2-timeline.webp" alt="Timeline for one day, with a small map, distance moved and the places stopped at">
-<img loading="lazy" class="phone" src="assets/4-hotspots.webp" alt="Hotspots view: warm squares on the map where the most time was spent" style="margin-top: 56px;">
+<img loading="lazy" class="phone" src="assets/4-hotspots.webp" alt="Hotspots view: warm squares along the routes of the last 7 days, darkest where the most time was spent" style="margin-top: 56px;">
 </div>
 <div class="copy">
 <p class="eyebrow" style="color: #1E5A41;">Routes and timeline</p>
@@ -97,8 +97,8 @@ h1,h2,h3{font-family:"Bricolage Grotesque","Figtree",system-ui,sans-serif;letter
 <section class="wrap" style="padding-top: 56px; padding-bottom: 56px;">
 <div class="row" style="flex-direction: row-reverse;">
 <div class="pair">
-<img loading="lazy" class="phone" src="assets/3-countries.webp" alt="Map of Europe with the visited countries filled in green">
-<img loading="lazy" class="phone" src="assets/6-coverage.webp" alt="Coverage screen with a ring for the share of the world covered and bars for country, kommuner and city" style="margin-top: 56px;">
+<img loading="lazy" class="phone" src="assets/3-countries.webp" alt="Countries screen: a map of Europe with the visited countries filled in green, and a list of countries with their regions and cities">
+<img loading="lazy" class="phone" src="assets/7-cities.webp" alt="Cities screen: an outline of Bergen with 2.2% of its map squares covered, and a list of cities" style="margin-top: 56px;">
 </div>
 <div class="copy">
 <p class="eyebrow" style="color: #9A3A18;">Countries and coverage</p>
@@ -112,7 +112,7 @@ h1,h2,h3{font-family:"Bricolage Grotesque","Figtree",system-ui,sans-serif;letter
 <section class="wrap" style="padding-top: 56px; padding-bottom: 56px;">
 <div class="row">
 <div class="pair" style="flex-wrap: wrap; align-items: center;">
-<img loading="lazy" class="phone" src="assets/5-mountains.webp" alt="Mountains screen with a summit marked as reached and a list of the nearest peaks" style="flex: 0 1 250px;">
+<img loading="lazy" class="phone" src="assets/5-peaks.webp" alt="Peaks screen with a summit marked as reached and a list of the nearest peaks" style="flex: 0 1 250px;">
 <div style="flex: 1 1 200px; min-width: 0; max-width: 290px; display: flex; flex-direction: column; gap: 16px;">
 <div class="card" style="background: #D7E6D6; border-color: #BFD6BB;">
 <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#1E5A41" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l6-11 3.5 5.5L15 10l6 9z"/></svg>
@@ -137,9 +137,20 @@ h1,h2,h3{font-family:"Bricolage Grotesque","Figtree",system-ui,sans-serif;letter
 
 <section class="wrap" style="padding-top: 56px; padding-bottom: 112px;">
 <div class="row" style="flex-direction: row-reverse;">
-<div class="pair">
-<img loading="lazy" class="phone" src="assets/8-share-card.webp" alt="Share card showing a world map, the number of countries visited and distance on foot">
-<img loading="lazy" class="phone" src="assets/7-zones.webp" alt="Zones screen with Home and Office marked private and one zone shown on cards" style="margin-top: 56px;">
+<div class="pair" style="flex-wrap: wrap; align-items: center;">
+<img loading="lazy" class="phone" src="assets/8-share-card.webp" alt="Share card showing a world map, the number of countries visited and distance on foot" style="flex: 0 1 250px;">
+<div style="flex: 1 1 200px; min-width: 0; max-width: 290px; display: flex; flex-direction: column; gap: 16px;">
+<div class="card" style="background: #F6DDCF; border-color: #E9C4B0;">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#9A3A18" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+<h3 style="font-size: 20px; line-height: 24px; font-weight: 600;">Home and work stay off</h3>
+<p style="font-size: 15px; line-height: 22px;">Routes within 500 m of where the app thinks you live and work are left off the card.</p>
+</div>
+<div class="card">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#9A3A18" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+<h3 style="font-size: 20px; line-height: 24px; font-weight: 600;">Your own zones</h3>
+<p style="font-size: 15px; line-height: 22px;">Add a zone anywhere and mark it private to keep it off your cards too.</p>
+</div>
+</div>
 </div>
 <div class="copy">
 <p class="eyebrow" style="color: #9A3A18;">Share cards and zones</p>
@@ -152,13 +163,14 @@ h1,h2,h3{font-family:"Bricolage Grotesque","Figtree",system-ui,sans-serif;letter
 
 <section style="background: #0F1814; color: #EDE8DB;">
 <div class="wrap" style="padding-top: 96px; padding-bottom: 96px;">
-<div class="row" style="align-items: flex-start;">
+<div class="row" style="align-items: flex-start; gap: 48px;">
 <div class="copy">
 <p class="eyebrow" style="color: #6CC499;">Friends</p>
 <h2 style="font-size: clamp(32px, 4vw, 46px); line-height: 1.05; font-weight: 700;">Let a friend see where you are, for as long as you choose</h2>
 <p style="color: #D5D9CF;">Share your live position with one friend at a time: for an hour, for four hours, until midnight or until you stop. You can also send a single position. A notification always lists who can see you, and until when. A friendship starts with a request the other person approves, and ends on both phones when either of you removes it.</p>
 <p style="color: #D5D9CF;">Along with your position, your friend sees your battery level, speed, heading, height and whether you are on Wi-Fi or a mobile network. All of it is encrypted on your phone so that only that friend can read it. Compare fingerprints to check that you are talking to the right phone.</p>
 </div>
+<img loading="lazy" class="phone" src="assets/6-friend.webp" alt="A friend tapped on the map: last seen, distance, speed, heading, battery, height and network, and until when you see each other" style="flex: 0 1 240px; margin: 0 auto; border-color: #26342D;">
 <div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 16px;">
 <div style="background: #17231D; border: 1px solid #26342D; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 12px;">
 <p class="eyebrow" style="color: #A9B4AA;">Example fingerprint</p>
@@ -208,8 +220,8 @@ h1,h2,h3{font-family:"Bricolage Grotesque","Figtree",system-ui,sans-serif;letter
 </div>
 <div class="card">
 <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#9A3A18" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 15H3zM12 10v4M12 16.5v.5"/></svg>
-<h3 style="font-size: 22px; line-height: 28px; font-weight: 600;">No backup yet</h3>
-<p style="font-size: 15px; line-height: 22px;">Your history is lost if you uninstall the app or remove the phone's screen lock.</p>
+<h3 style="font-size: 22px; line-height: 28px; font-weight: 600;">You keep the backup</h3>
+<p style="font-size: 15px; line-height: 22px;">Make a backup file locked with your password and keep it where you like. Without one, your history is lost if you uninstall the app or remove the phone's screen lock.</p>
 </div>
 <div class="card">
 <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#2C6E8A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-5 4 5 4M15 8l5 4-5 4"/></svg>

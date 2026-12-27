@@ -87,9 +87,10 @@ fun rememberHistory(vault: Vault): History {
   val settings = (context as LocationrApp).settings
   val history = remember { History(vault) }
   LaunchedEffect(vault) {
-    history.loadZones()
     var last = 0L
     vault.changes.collect {
+      // Before the positions, or what is private would not be known yet. A backup can bring zones.
+      history.loadZones()
       val (added, id) = withContext(Dispatchers.IO) { vault.read(last) }
       last = id
       if (added.isNotEmpty()) {

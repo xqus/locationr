@@ -275,6 +275,44 @@ class Vault(private val context: Context) {
     db.writableDatabase.delete("zones", "id = ?", arrayOf(zone.id))
   }
 
+  /** Everything that goes into a backup. The app must be unlocked. */
+  @Synchronized
+  fun contents(): BackupContents {
+    if (masterKey == null) throw VaultLockedException()
+    return BackupContents(read(0).first, posts(), zones())
+  }
+
+  /**
+   * Adds what is not here already, and changes nothing that is. If it is interrupted, it can be done
+   * again. The app must be unlocked when it starts.
+   *
+   * @return what was added
+   */
+  fun restore(backup: BackupContents): BackupContents {
+    val missing = backup.missingIn(contents())
+    // First, so that nothing from a private zone is ever here without it.
+    missing.zones.forEach(::saveZone)
+    // A few at a time, so that the recorder and the lock never wait long.
+    for (points in missing.points.chunked(RESTORE_ROWS)) insert("points", points.map { it.encode() })
+    for (posts in missing.posts.chunked(RESTORE_ROWS)) insert("posts", posts.map { it.encode() })
+    _changes.value++
+    return missing
+  }
+
+  @Synchronized
+  private fun insert(table: String, rows: List<ByteArray>) {
+    // Not in the transaction, because the segment stays in use if that fails.
+    val segment = segmentForWriting() ?: throw VaultLockedException()
+    db.writableDatabase.transaction {
+      for (row in rows) {
+        val values = ContentValues()
+        values.put("segment", segment.id)
+        values.put("data", Envelope.seal(segment.key, row, segment.id))
+        insertOrThrow(table, null, values)
+      }
+    }
+  }
+
   /** Deletes the history and its keys. This cannot be undone. */
   @Synchronized
   fun destroy() {
@@ -391,6 +429,7 @@ class Vault(private val context: Context) {
     const val MASTER = "master_key"
     const val IDENTITY = "sharing_identity"
     const val TOKEN = "code_token"
+    const val RESTORE_ROWS = 1_000
     const val SEGMENT_MILLIS = 24 * 60 * 60 * 1000L
   }
 }

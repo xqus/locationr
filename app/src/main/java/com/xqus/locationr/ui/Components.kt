@@ -64,14 +64,21 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(Kit.trail, Kit.onTrail),
     ) {
-      Text(text, style = Kit.label, color = Kit.onTrail)
+      Text(text, style = Kit.label, color = if (enabled) Kit.onTrail else Kit.inkMuted)
     }
 
 @Composable
-fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, isSmall: Boolean = false) =
+fun QuietButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isSmall: Boolean = false,
+) =
     OutlinedButton(
         onClick,
         modifier.heightIn(min = if (isSmall) 40.dp else 52.dp),
+        enabled = enabled,
         shape = CircleShape,
         border = BorderStroke(1.dp, Kit.lineStrong),
         contentPadding = if (isSmall) PaddingValues(14.dp, 8.dp) else ButtonDefaults.ContentPadding,
