@@ -46,7 +46,7 @@
     <string name="gpx_not_locked">Not locked. Anyone who gets the file can read it.</string>
     <string name="restore_backup">Restore a backup</string>
     <string name="restore_backup_hint">Adds what is missing on this phone</string>
-    <string name="backup_holds">The file holds your positions, scanned posts and zones.</string>
+    <string name="backup_holds">The file holds your positions, scanned posts, zones and place lists.</string>
     <string name="password">Password</string>
     <string name="password_again">Password again</string>
     <string name="password_least">At least %d characters</string>
@@ -79,6 +79,7 @@
     <string name="restore">Restore</string>
     <string name="restoring">Restoring…</string>
     <string name="restored">Added %1$s, %2$s and %3$s</string>
+    <string name="restored_lists">Your place lists from the backup are back too.</string>
     <string name="restored_skipped">Skipped %s that were already on this phone. Nothing was replaced.</string>
     <string name="restored_none_skipped">Nothing was replaced.</string>
     <plurals name="positions">
