@@ -4,6 +4,7 @@ import com.xqus.locationr.geo.Kind
 import com.xqus.locationr.geo.PlaceList
 import com.xqus.locationr.geo.Poi
 import com.xqus.locationr.geo.Pois
+import com.xqus.locationr.geo.plain
 import com.xqus.locationr.lists.ListEntry
 import com.xqus.locationr.lists.ListIndex
 import java.io.File
@@ -101,6 +102,12 @@ class PlaceListTest {
     // Downtown Oslo, then Bergen.
     assertEquals("no/landmarks", ids("", 59.9076 to 10.7367).first())
     assertEquals("no/bryggerier-i-bergen", ids("", 60.3952 to 5.3253).first())
+  }
+
+  @Test
+  fun searchesWithoutAccentsAndCapitals() {
+    assertEquals("alesund more ae cafe", plain("  Ålesund\t MØRE  Æ Café "))
+    assertEquals("cacca", plain("\u010C\u00E1c\u0327\u010D\u00E1"))
   }
 
   @Test
