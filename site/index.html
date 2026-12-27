@@ -1,10 +1,272 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Locationr</title>
-<style>body{font:18px/1.5 system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1.25rem;color:#18261f;background:#f3eee2}a{color:#1e5a41}</style>
-<h1>Locationr</h1>
-<p>A private, encrypted record of where you have been, kept on your phone.</p>
-<p><a href="fdroid/repo/">Install it with F-Droid</a> or see the <a href="https://github.com/xqus/locationr">source code</a>.</p>
+<title>Locationr: everywhere you have been, kept on your phone</title>
+<meta name="description" content="Locationr records your routes, summits, cities and countries, and keeps the whole history encrypted on your own phone. No account, no ads, no analytics. Free and open source, for Android.">
+<link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+<meta property="og:title" content="Locationr">
+<meta property="og:description" content="Everywhere you have been, kept on your phone. A private location history for Android, free and open source.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://xqus.github.io/locationr/">
+<meta property="og:image" content="https://xqus.github.io/locationr/assets/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="assets/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-display:swap;font-family:"Bricolage Grotesque";src:url(assets/bricolage-grotesque.woff2) format("woff2");font-weight:200 800}
+@font-face{font-display:swap;font-family:"Figtree";src:url(assets/figtree.woff2) format("woff2");font-weight:300 900}
+@font-face{font-display:swap;font-family:"DM Mono";src:url(assets/dm-mono-400.woff2) format("woff2");font-weight:400}
+@font-face{font-display:swap;font-family:"DM Mono";src:url(assets/dm-mono-500.woff2) format("woff2");font-weight:500}
+body{margin:0;background:#F3EEE2}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+a{color:#1E5A41}a:hover{color:#18261F}
+a:focus-visible{outline:2px solid #18261F;outline-offset:2px;border-radius:6px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:"Bricolage Grotesque","Figtree",system-ui,sans-serif;letter-spacing:-0.02em;text-wrap:balance}
+.phone{display:block;width:100%;max-width:270px;aspect-ratio:9/20;object-fit:cover;box-sizing:border-box;border:7px solid #18261F;border-radius:34px;background:#18261F;box-shadow:0 6px 20px rgba(24,38,31,0.14),0 1px 3px rgba(24,38,31,0.10)}
+.wrap{max-width:1160px;margin:0 auto;padding:0 24px;box-sizing:border-box}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:48px 72px}
+.pair{flex:1 1 340px;display:flex;justify-content:center;align-items:flex-start;gap:20px;min-width:0}
+.pair>*{flex:1 1 0;min-width:0}
+.copy{flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:18px}
+.eyebrow{font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase}
+.card{background:#FBF8F0;border:1px solid #D8CFBB;border-radius:20px;padding:24px;box-shadow:0 1px 2px rgba(24,38,31,0.06);display:flex;flex-direction:column;gap:10px}
+.mono{font-family:"DM Mono",ui-monospace,monospace}
+</style>
+</head>
+<body>
+<div style="font-family: 'Figtree', system-ui, sans-serif; color: #18261F; font-size: 17px; line-height: 26px; background: #F3EEE2;">
+
+<header style="background: #CFE1E4; position: relative; overflow: hidden;">
+<img src="assets/ridges.svg" alt="" aria-hidden="true" style="position: absolute; left: 0; bottom: 0; width: 100%; height: 270px; object-fit: cover; object-position: center bottom;">
+<div class="wrap" style="position: relative;">
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 20px 0;">
+<a href="#top" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #18261F; min-height: 48px;">
+<svg aria-hidden="true" viewBox="18 18 72 72" width="36" height="36" style="border-radius: 10px;"><rect width="108" height="108" fill="#1E5A41"/><path d="M54,86 C54,86 33,63 33,47 A21,21 0 1 1 75,47 C75,63 54,86 54,86Z" fill="#FBF8F0"/><circle cx="54" cy="47" r="13" fill="#CFE1E4"/><circle cx="48" cy="41" r="3" fill="#E3A21A"/><path d="M42.5,53 L50,40 L54,45.5 L59,38.5 L65.5,53 A13,13 0 0 1 42.5,53Z" fill="#1E5A41"/></svg>
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 24px; letter-spacing: -0.02em;">Locationr</span>
+</a>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; font-size: 15px; font-weight: 600;">
+<a href="#features" style="color: #18261F; text-decoration: none; padding: 12px 0;">What it does</a>
+<a href="#privacy" style="color: #18261F; text-decoration: none; padding: 12px 0;">Privacy</a>
+<a href="https://github.com/xqus/locationr" style="color: #18261F; text-decoration: none; padding: 12px 0;">Source</a>
+<a href="#get" style="color: #FFFFFF; background: #1E5A41; text-decoration: none; padding: 12px 20px; border-radius: 999px;">Get the app</a>
+</div>
+</nav>
+<div id="top" style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 40px 64px; padding: 40px 0 0;">
+<div style="flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 24px; padding-top: 24px;">
+<p class="eyebrow" style="color: #1E5A41;">Location history for Android</p>
+<h1 style="font-size: clamp(42px, 6.2vw, 76px); line-height: 1; font-weight: 800;">Everywhere you have been. Kept on your phone.</h1>
+<p style="font-size: 20px; line-height: 30px; max-width: 34em;">Locationr records your routes, summits, cities and countries, and keeps the whole history encrypted on your own phone. No account, no ads, no analytics.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 12px;">
+<a href="#get" style="display: inline-flex; align-items: center; min-height: 52px; box-sizing: border-box; padding: 0 28px; border-radius: 999px; background: #1E5A41; color: #FFFFFF; font-weight: 600; text-decoration: none;">Get Locationr</a>
+<a href="https://github.com/xqus/locationr" style="display: inline-flex; align-items: center; min-height: 52px; box-sizing: border-box; padding: 0 28px; border-radius: 999px; background: #FBF8F0; border: 1px solid #857F6B; color: #18261F; font-weight: 600; text-decoration: none;">Read the source</a>
+</div>
+<p style="font-size: 14px; line-height: 20px; color: #2F3D35;">Free and open source. Android 11 or newer.</p>
+</div>
+<div style="flex: 0 1 290px; min-width: 220px; margin: 0 auto -1px; position: relative; padding-bottom: 56px;">
+<div aria-hidden="true" style="position: absolute; top: -22px; left: -64px; width: 128px; height: 128px; border-radius: 50%; background: #E3A21A;"></div>
+<img class="phone" src="assets/1-map.webp" alt="The Locationr map with a day's walk drawn as a green line" style="position: relative; max-width: 290px;">
+</div>
+</div>
+</div>
+</header>
+
+<main id="features">
+<section class="wrap" style="padding-top: 112px; padding-bottom: 56px;">
+<div class="row">
+<div class="pair">
+<img loading="lazy" class="phone" src="assets/2-timeline.webp" alt="Timeline for one day, with a small map, distance moved and the places stopped at">
+<img loading="lazy" class="phone" src="assets/4-hotspots.webp" alt="Hotspots view: warm squares on the map where the most time was spent" style="margin-top: 56px;">
+</div>
+<div class="copy">
+<p class="eyebrow" style="color: #1E5A41;">Routes and timeline</p>
+<h2 style="font-size: clamp(32px, 4vw, 46px); line-height: 1.05; font-weight: 700;">Your days, drawn on a map</h2>
+<p>See your routes for today, the last 7 days or all time. Step back through a timeline by day, month and year, with the places you stopped. Switch on hotspots to see where your time goes.</p>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 22px;">
+<li style="display: flex; gap: 12px;"><span class="mono" style="flex: none; width: 84px; font-weight: 500; color: #1E5A41;">Everyday</span><span>Records about once a minute while you move.</span></li>
+<li style="display: flex; gap: 12px;"><span class="mono" style="flex: none; width: 84px; font-weight: 500; color: #1E5A41;">Hike</span><span>Records every 5 seconds, and uses more battery.</span></li>
+<li style="display: flex; gap: 12px;"><span class="mono" style="flex: none; width: 84px; font-weight: 500; color: #1E5A41;">Paused</span><span>Records nothing until you say so.</span></li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="wrap" style="padding-top: 56px; padding-bottom: 56px;">
+<div class="row" style="flex-direction: row-reverse;">
+<div class="pair">
+<img loading="lazy" class="phone" src="assets/3-countries.webp" alt="Map of Europe with the visited countries filled in green">
+<img loading="lazy" class="phone" src="assets/6-coverage.webp" alt="Coverage screen with a ring for the share of the world covered and bars for country, kommuner and city" style="margin-top: 56px;">
+</div>
+<div class="copy">
+<p class="eyebrow" style="color: #9A3A18;">Countries and coverage</p>
+<h2 style="font-size: clamp(32px, 4vw, 46px); line-height: 1.05; font-weight: 700;">A world map that fills in as you go</h2>
+<p>Every new country colours in the map. Locationr also counts how much you have covered: countries of the world, regions of a country and squares of a city.</p>
+<p>In Norway it counts fylker and kommuner too.</p>
+</div>
+</div>
+</section>
+
+<section class="wrap" style="padding-top: 56px; padding-bottom: 56px;">
+<div class="row">
+<div class="pair" style="flex-wrap: wrap; align-items: center;">
+<img loading="lazy" class="phone" src="assets/5-mountains.webp" alt="Mountains screen with a summit marked as reached and a list of the nearest peaks" style="flex: 0 1 250px;">
+<div style="flex: 1 1 200px; min-width: 0; max-width: 290px; display: flex; flex-direction: column; gap: 16px;">
+<div class="card" style="background: #D7E6D6; border-color: #BFD6BB;">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#1E5A41" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l6-11 3.5 5.5L15 10l6 9z"/></svg>
+<h3 style="font-size: 20px; line-height: 24px; font-weight: 600;">Reached on foot</h3>
+<p style="font-size: 15px; line-height: 22px;">A summit counts when you walk up to it.</p>
+</div>
+<div class="card">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#1E5A41" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 9h2v2H9zM13 13h2v2h-2zM13 9h2M9 14v1"/></svg>
+<h3 style="font-size: 20px; line-height: 24px; font-weight: 600;">Scan a post</h3>
+<p style="font-size: 15px; line-height: 22px;">Scan the QR code on a Stolpejakten post to save it in your history. Locationr is not connected to Stolpejakten, and scans do not count in their app.</p>
+</div>
+</div>
+</div>
+<div class="copy">
+<p class="eyebrow" style="color: #1E5A41;">Mountains</p>
+<h2 style="font-size: clamp(32px, 4vw, 46px); line-height: 1.05; font-weight: 700;">The summits you have stood on</h2>
+<p>Locationr marks the peaks you have reached and shows the ones nearest to you that you have not. Hike mode follows the trail closely on the way up.</p>
+<p style="font-size: 15px; line-height: 22px; color: #4F5C53;">Mountains cover Norway only, for now.</p>
+</div>
+</div>
+</section>
+
+<section class="wrap" style="padding-top: 56px; padding-bottom: 112px;">
+<div class="row" style="flex-direction: row-reverse;">
+<div class="pair">
+<img loading="lazy" class="phone" src="assets/8-share-card.webp" alt="Share card showing a world map, the number of countries visited and distance on foot">
+<img loading="lazy" class="phone" src="assets/7-zones.webp" alt="Zones screen with Home and Office marked private and one zone shown on cards" style="margin-top: 56px;">
+</div>
+<div class="copy">
+<p class="eyebrow" style="color: #9A3A18;">Share cards and zones</p>
+<h2 style="font-size: clamp(32px, 4vw, 46px); line-height: 1.05; font-weight: 700;">Share a picture, not your history</h2>
+<p>Make a picture of your travels to post wherever you like. By default it shows only countries and distances, and it leaves out routes near home and work.</p>
+<p>Name the places that matter to you as zones. Whatever you track in a private zone is never added to a share card.</p>
+</div>
+</div>
+</section>
+
+<section style="background: #0F1814; color: #EDE8DB;">
+<div class="wrap" style="padding-top: 96px; padding-bottom: 96px;">
+<div class="row" style="align-items: flex-start;">
+<div class="copy">
+<p class="eyebrow" style="color: #6CC499;">Friends</p>
+<h2 style="font-size: clamp(32px, 4vw, 46px); line-height: 1.05; font-weight: 700;">Let a friend see where you are, for as long as you choose</h2>
+<p style="color: #D5D9CF;">Share your live position with one friend at a time: for an hour, for four hours, until midnight or until you stop. You can also send a single position. A friendship starts with a request the other person approves, and ends on both phones when either of you removes it.</p>
+<p style="color: #D5D9CF;">Your position is encrypted on your phone so that only that friend can read it. Compare fingerprints to check that you are talking to the right phone.</p>
+</div>
+<div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 16px;">
+<div style="background: #17231D; border: 1px solid #26342D; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 12px;">
+<p class="eyebrow" style="color: #A9B4AA;">Example fingerprint</p>
+<p class="mono" style="font-size: 15px; line-height: 26px; color: #F2C14E; word-spacing: 0.4em;">30418 77295 61840 02957 48613 90276 15734 82069 43198 60725 29481 07356</p>
+<p style="font-size: 14px; line-height: 20px; color: #A9B4AA;">Sixty digits that are the same on both phones when nobody sits in between.</p>
+</div>
+<div style="background: #17231D; border: 1px solid #26342D; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 8px;">
+<h3 style="font-size: 20px; line-height: 24px; font-weight: 600;">You bring the relay</h3>
+<p style="font-size: 15px; line-height: 22px; color: #D5D9CF;">Sharing needs a relay, a small server that you or a friend runs. It passes on encrypted messages it cannot read. It is open source and runs as a Docker container.</p>
+</div>
+<div style="background: #17231D; border: 1px solid #26342D; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 8px;">
+<h3 style="font-size: 20px; line-height: 24px; font-weight: 600;">Not yet reviewed by outside experts</h3>
+<p style="font-size: 15px; line-height: 22px; color: #D5D9CF;">The encryption for sharing has had no independent security review. The <a href="https://github.com/xqus/locationr" style="color: #6CC499;">code and protocol</a> are open for anyone to read.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="privacy" class="wrap" style="padding-top: 112px; padding-bottom: 112px; display: flex; flex-direction: column; gap: 40px;">
+<div style="display: flex; flex-direction: column; gap: 16px; max-width: 720px;">
+<p class="eyebrow" style="color: #2C6E8A;">Privacy, in plain words</p>
+<h2 style="font-size: clamp(32px, 4vw, 46px); line-height: 1.05; font-weight: 700;">What stays on your phone, and what does not</h2>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;">
+<div class="card">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#2C6E8A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+<h3 style="font-size: 22px; line-height: 28px; font-weight: 600;">Stored on this phone</h3>
+<p style="font-size: 15px; line-height: 22px;">Your history is encrypted on your phone and opens with your fingerprint, face or PIN. It is not uploaded anywhere.</p>
+</div>
+<div class="card">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#2C6E8A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-5.5 8-5.5s6.5 1.5 8 5.5M3 3l18 18"/></svg>
+<h3 style="font-size: 22px; line-height: 28px; font-weight: 600;">No account</h3>
+<p style="font-size: 15px; line-height: 22px;">There is nothing to sign up for. No ads and no analytics either.</p>
+</div>
+<div class="card">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#2C6E8A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-5 2v12l5-2 8 2 5-2V6l-5 2zM8 6v12M16 8v12"/></svg>
+<h3 style="font-size: 22px; line-height: 28px; font-weight: 600;">The map comes from the internet</h3>
+<p style="font-size: 15px; line-height: 22px;">Map pictures come from OpenFreeMap, which can see which area you look at. You can pick another map server. Recording works without internet.</p>
+</div>
+<div class="card">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#2C6E8A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M2.5 19c.8-3 2.8-4.5 5.5-4.5s4.7 1.5 5.5 4.5M15 14.600c2.8-.5 5 .9 6 3.900"/></svg>
+<h3 style="font-size: 22px; line-height: 28px; font-weight: 600;">Sharing is the one exception</h3>
+<p style="font-size: 15px; line-height: 22px;">Your live position leaves your phone only while you share it with a friend, encrypted for that friend.</p>
+</div>
+<div class="card">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#9A3A18" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 15H3zM12 10v4M12 16.5v.5"/></svg>
+<h3 style="font-size: 22px; line-height: 28px; font-weight: 600;">No backup yet</h3>
+<p style="font-size: 15px; line-height: 22px;">Your history is lost if you uninstall the app or remove the phone's screen lock.</p>
+</div>
+<div class="card">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#2C6E8A" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-5 4 5 4M15 8l5 4-5 4"/></svg>
+<h3 style="font-size: 22px; line-height: 28px; font-weight: 600;">Open source</h3>
+<p style="font-size: 15px; line-height: 22px;">Locationr is released under the MIT licence. Its recorder is based on OwnTracks and stays under EPL 1.0. Read the <a href="https://github.com/xqus/locationr/blob/main/PRIVACY.md">privacy policy</a>.</p>
+</div>
+</div>
+</section>
+
+<section id="get" style="background: #D7E6D6;">
+<div class="wrap" style="padding-top: 96px; padding-bottom: 96px; display: flex; flex-direction: column; gap: 40px;">
+<div style="display: flex; flex-direction: column; gap: 16px; max-width: 720px;">
+<p class="eyebrow" style="color: #1E5A41;">Get the app</p>
+<h2 style="font-size: clamp(32px, 4vw, 46px); line-height: 1.05; font-weight: 700;">Install from our own F-Droid repository</h2>
+<p>Add the Locationr repository once, and new versions arrive through your F-Droid app like any other update.</p>
+</div>
+<div class="row" style="align-items: stretch; gap: 20px;">
+<ol style="flex: 2 1 420px; min-width: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 20px;">
+<li class="card" style="flex-direction: row; gap: 20px;">
+<span class="mono" style="flex: none; font-size: 20px; font-weight: 500; color: #1E5A41;">1</span>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;"><h3 style="font-size: 20px; line-height: 24px; font-weight: 600;">Open F-Droid</h3><p style="font-size: 15px; line-height: 22px;">Use F-Droid or another app that reads F-Droid repositories. Get F-Droid from <a href="https://f-droid.org" style="white-space: nowrap;">f-droid.org</a>.</p></div>
+</li>
+<li class="card" style="flex-direction: row; gap: 20px;">
+<span class="mono" style="flex: none; font-size: 20px; font-weight: 500; color: #1E5A41;">2</span>
+<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0;"><h3 style="font-size: 20px; line-height: 24px; font-weight: 600;">Add the Locationr repository</h3>
+<p style="font-size: 15px; line-height: 22px;">On your phone, press the button or scan the code. You can also type the address under Settings, Repositories.</p>
+<a href="https://fdroid.link/#https://xqus.github.io/locationr/fdroid/repo?fingerprint=527FD8A3717143FDBF7C7148B3748779100E109B9F518571C46B9F996A133FE1" style="align-self: flex-start; display: inline-flex; align-items: center; min-height: 48px; box-sizing: border-box; padding: 0 24px; border-radius: 999px; background: #1E5A41; color: #FFFFFF; font-weight: 600; font-size: 15px; text-decoration: none;">Add to F-Droid</a>
+<p class="mono" style="font-size: 14px; line-height: 22px; background: #E8E1D0; border-radius: 12px; padding: 10px 14px; overflow-wrap: anywhere;">https://xqus.github.io/locationr/fdroid/repo</p>
+<p class="mono" style="font-size: 13px; line-height: 20px; color: #4F5C53; overflow-wrap: anywhere;">Fingerprint: 527FD8A3717143FDBF7C7148B3748779100E109B9F518571C46B9F996A133FE1</p>
+<p style="align-self: flex-start; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #734D00; background: #F8E7BD; border-radius: 8px; padding: 4px 8px;">The repository is being set up</p></div>
+</li>
+<li class="card" style="flex-direction: row; gap: 20px;">
+<span class="mono" style="flex: none; font-size: 20px; font-weight: 500; color: #1E5A41;">3</span>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;"><h3 style="font-size: 20px; line-height: 24px; font-weight: 600;">Install Locationr</h3><p style="font-size: 15px; line-height: 22px;">Search for Locationr and install it. Needs Android 11 or newer.</p></div>
+</li>
+</ol>
+<div class="card" style="flex: 1 1 260px; min-width: 0; align-items: center; justify-content: center; text-align: center; gap: 16px;">
+<img src="assets/add-repository-qr.png" alt="QR code that adds the Locationr repository to F-Droid" style="width: 220px; max-width: 100%; aspect-ratio: 1 / 1; border-radius: 12px; background: #FFFFFF;">
+<p style="font-size: 15px; line-height: 22px;">Scan with your phone to add the repository.</p>
+</div>
+</div>
+<p style="font-size: 15px; line-height: 22px;">Prefer a plain file? Each version is also on <a href="https://github.com/xqus/locationr/releases/latest">GitHub releases</a> as an APK.</p>
+</div>
+</section>
+</main>
+
+<footer style="background: #1E5A41; color: #FFFFFF;">
+<div class="wrap" style="padding-top: 40px; padding-bottom: 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; font-size: 15px; line-height: 22px;">
+<div style="display: flex; flex-direction: column; gap: 4px;">
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 24px; letter-spacing: -0.02em;">Locationr</span>
+<span>MIT licence. Recorder based on OwnTracks, EPL 1.0. The screens on this page show made-up trips.</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px 24px; font-weight: 600;">
+<a href="https://github.com/xqus/locationr" style="color: #FFFFFF; padding: 12px 0;">Source</a>
+<a href="https://github.com/xqus/locationr/blob/main/PRIVACY.md" style="color: #FFFFFF; padding: 12px 0;">Privacy policy</a>
+<a href="https://github.com/xqus/locationr/blob/main/THIRD_PARTY.md" style="color: #FFFFFF; padding: 12px 0;">Third-party licences</a>
+</div>
+</div>
+</footer>
+</div>
+</body>
 </html>
