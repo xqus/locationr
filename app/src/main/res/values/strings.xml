@@ -273,8 +273,6 @@
     <string name="share_peaks_hint">Summits you reached</string>
     <string name="share_routes">Map of where you went</string>
     <string name="share_routes_hint">Routes, without private zones</string>
-    <string name="this_month">This month</string>
-    <string name="this_year">This year</string>
     <string name="all_time">All time</string>
     <string name="recorded_since">Since %s</string>
     <string name="since_start">Since you started</string>

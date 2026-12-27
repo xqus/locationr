@@ -266,7 +266,9 @@ class Exports(private val context: Context, private val vault: Vault, private va
               val input = context.contentResolver.openInputStream(file.uri) ?: throw IOException("No input")
               val backup = input.use { Backup.read(it, password) }
               val added = vault.restore(backup)
-              Restoring.Done(added.points.size, added.posts.size, added.zones.size, backup.count - added.count)
+              // What is in the file twice was not on the phone because of that.
+              val different = backup.missingIn(BackupContents(emptyList(), emptyList(), emptyList()))
+              Restoring.Done(added.points.size, added.posts.size, added.zones.size, different.count - added.count)
             } catch (e: BackupException) {
               Restoring.Refused(e.reason)
             } catch (_: VaultLockedException) {
