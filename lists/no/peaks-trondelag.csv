@@ -3,7 +3,6 @@
 # kind: peak
 # country: NO
 # words: mountains, summits, fjell, topper, Norge
-# start: on
 # source: GeoNames (geonames.org). Heights marked ~ are read from a coarse terrain model.
 # license: CC-BY-4.0
 name,latitude,longitude,height

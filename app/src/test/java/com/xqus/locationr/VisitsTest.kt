@@ -54,7 +54,7 @@ class VisitsTest {
   @Test
   fun visitsCountTheDays() {
     val up = { day: Int -> listOf(point(at(day, 12), 60.3776, 5.3868), point(at(day, 13), 60.3700, 5.3500)) }
-    val pois = Pois(TestLists.shipped)
+    val pois = Pois(TestLists.all)
     val visits = Visits.of(up(20) + up(21), pois, null, zone)
     val names = visits.byPlace.mapKeys { pois.places[it.key].name }
     val ulriken = names.getValue("Ulriken")

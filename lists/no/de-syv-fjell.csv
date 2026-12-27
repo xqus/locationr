@@ -3,7 +3,6 @@
 # kind: peak
 # country: NO
 # words: seven mountains, Bergen, 7-fjellsturen
-# start: on
 # source: Heights from Bergen kommune, positions from Wikipedia and GeoNames.
 # license: CC-BY-SA-4.0
 name,latitude,longitude,height
