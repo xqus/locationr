@@ -17,9 +17,9 @@ mkdir repo
 if [ $# -gt 0 ]; then
   cp -p "$apks"/*.apk repo/
 else
-  # Drafts and pre-releases stay out. The file date becomes the date that F-Droid shows.
+  # Drafts stay out. The file date becomes the date that F-Droid shows.
   gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
-    .[] | select((.draft or .prerelease) | not) | .published_at as $date | .assets[]
+    .[] | select(.draft | not) | .published_at as $date | .assets[]
     | select(.name | endswith(".apk")) | [.id, $date, .name] | @tsv' |
     while IFS=$'\t' read -r id date name; do
       gh api -H "Accept: application/octet-stream" \
