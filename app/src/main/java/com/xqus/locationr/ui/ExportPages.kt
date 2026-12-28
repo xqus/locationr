@@ -56,18 +56,23 @@ import com.xqus.locationr.vault.Backup
 import com.xqus.locationr.vault.BackupException.Reason
 
 @Composable
+internal fun lastBackup(): String {
+  val time = (LocalContext.current.applicationContext as LocationrApp).settings.lastBackup
+  return if (time == 0L) stringResource(R.string.last_backup_never)
+  else stringResource(R.string.last_backup, Format.date(time))
+}
+
+@Composable
 fun ExportPage(onBackup: () -> Unit, onGpx: () -> Unit, onRestore: () -> Unit, onBack: () -> Unit) =
     SubPage(stringResource(R.string.export), onBack) {
       val app = LocalContext.current.applicationContext as LocationrApp
-      val lastBackup = app.settings.lastBackup
       // What an earlier visit left behind is not about this one.
       LaunchedEffect(Unit) { app.exports.reset() }
       Text(stringResource(R.string.export_intro), style = Kit.body, color = Kit.inkMuted)
       ExportCard(
           stringResource(R.string.backup),
           stringResource(R.string.backup_body),
-          if (lastBackup == 0L) stringResource(R.string.last_backup_never)
-          else stringResource(R.string.last_backup, Format.date(lastBackup)),
+          lastBackup(),
       ) {
         PrimaryButton(stringResource(R.string.make_backup), onBackup, Modifier.fillMaxWidth())
       }

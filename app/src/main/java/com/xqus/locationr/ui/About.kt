@@ -139,7 +139,7 @@ private fun Front(onOpen: (AboutPage) -> Unit, onClose: () -> Unit, onDelete: ()
             val app = LocalContext.current.applicationContext as LocationrApp
             LinkRow(
                 stringResource(R.string.export),
-                stringResource(R.string.export_hint),
+                lastBackup(),
                 mark = if (app.exports.needsBackup()) stringResource(R.string.no_backup, BACKUP_DAYS) else null,
             ) {
               onOpen(AboutPage.Export)

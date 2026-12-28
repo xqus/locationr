@@ -35,7 +35,6 @@
     <string name="storage">Your history</string>
     <string name="storage_app">Space used on this phone. The app itself takes %s more.</string>
     <string name="export">Export and backup</string>
-    <string name="export_hint">Make a file, or restore one</string>
     <string name="no_backup">No backup last %d days</string>
     <string name="about_no_backup">%1$s. No backup last %2$d days</string>
     <string name="export_intro">Your history lives only on this phone. Make a file now and then, and keep it somewhere safe.</string>
