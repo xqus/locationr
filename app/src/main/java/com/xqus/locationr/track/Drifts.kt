@@ -1,13 +1,11 @@
 package com.xqus.locationr.track
 
 import com.xqus.locationr.vault.TrackPoint
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -118,110 +116,20 @@ object Drifts {
   private fun fade(meters: Double) = exp(-4.5 * (meters / SPOT_METERS).pow(2))
 
   /**
-   * What is left of the lines when they stop at the edges of the stays.
+   * True if the place lies on the visible ground of a stay.
    *
    * @param metersPerDp at the equator
    */
-  fun cut(legs: List<Leg>, drifts: List<Drift>, metersPerDp: Double): List<Leg> {
-    if (drifts.isEmpty()) return legs
-    val grounds = drifts.map { ground(it, metersPerDp) }.sortedBy { it.around.latitude }
-    val reach = grounds.maxOf { it.around.meters } / METERS_PER_DEGREE
-    return legs.flatMap { leg -> cut(leg, grounds, reach) }
-  }
-
-  private class Disc(val latitude: Double, val longitude: Double, val meters: Double)
-
-  /** The visible ground as many discs, and one [around] them all. */
-  private class Ground(val around: Disc, val discs: List<Disc>)
-
-  private fun ground(drift: Drift, metersPerDp: Double): Ground {
-    val least = LEAST_SPOT_DP * EDGE * metersPerDp * cos(Math.toRadians(drift.latitude))
-    val discs =
-        drift.spots
-            .filter { it.heat > LEAST_HEAT }
-            .map { Disc(it.latitude, it.longitude, max(least, SPOT_METERS * sqrt(ln(it.heat / LEAST_HEAT) / 4.5))) }
-    val reach =
-        discs.maxOfOrNull { distanceMeters(drift.latitude, drift.longitude, it.latitude, it.longitude) + it.meters }
-    return Ground(Disc(drift.latitude, drift.longitude, reach ?: least), discs)
-  }
+  fun cover(drifts: List<Drift>, latitude: Double, longitude: Double, metersPerDp: Double): Boolean =
+      drifts.any { drift ->
+        val least = LEAST_SPOT_DP * EDGE * metersPerDp * cos(Math.toRadians(drift.latitude))
+        drift.spots.any {
+          it.heat > LEAST_HEAT &&
+              distanceMeters(latitude, longitude, it.latitude, it.longitude) <
+                  max(least, SPOT_METERS * sqrt(ln(it.heat / LEAST_HEAT) / 4.5))
+        }
+      }
 
   /** The part of a spot that can be seen where it is hottest. */
   private const val EDGE = 0.85
-
-  private fun cut(leg: Leg, grounds: List<Ground>, reach: Double): List<Leg> {
-    val parts = ArrayList<Leg>()
-    var part = ArrayList<TrackPoint>()
-    fun close() {
-      if (part.size > 1) parts += Leg(leg.travel, part)
-      part = ArrayList()
-    }
-    leg.points.zipWithNext { a, b ->
-      var from = 0.0
-      for (hidden in hidden(a, b, grounds, reach)) {
-        if (hidden.start > from) {
-          if (part.isEmpty()) part += between(a, b, from)
-          part += between(a, b, hidden.start)
-        }
-        if (hidden.endInclusive > from) {
-          close()
-          from = hidden.endInclusive
-        }
-      }
-      if (from < 1) {
-        if (part.isEmpty()) part += between(a, b, from)
-        part += b
-      }
-    }
-    close()
-    return parts
-  }
-
-  /** The parts of the line from [a] to [b] that lie in a stay, from 0 to 1, by where they start. */
-  private fun hidden(
-      a: TrackPoint,
-      b: TrackPoint,
-      grounds: List<Ground>,
-      reach: Double,
-  ): List<ClosedFloatingPointRange<Double>> {
-    val north = max(a.latitude, b.latitude) + reach
-    var i = grounds.binarySearchBy(min(a.latitude, b.latitude) - reach) { it.around.latitude }
-    if (i < 0) i = -i - 1
-    val found = ArrayList<ClosedFloatingPointRange<Double>>()
-    while (i < grounds.size && grounds[i].around.latitude <= north) {
-      val ground = grounds[i++]
-      if (ground.around.on(a, b) != null) ground.discs.mapNotNullTo(found) { it.on(a, b) }
-    }
-    if (found.size > 1) found.sortBy { it.start }
-    return found
-  }
-
-  private fun Disc.on(a: TrackPoint, b: TrackPoint): ClosedFloatingPointRange<Double>? {
-    // Lines across the date line are left as they are.
-    if (abs(a.longitude - b.longitude) > 180) return null
-    val perDegreeEast = METERS_PER_DEGREE * cos(Math.toRadians(latitude))
-    val ax = (a.longitude - longitude) * perDegreeEast
-    val ay = (a.latitude - latitude) * METERS_PER_DEGREE
-    val dx = (b.longitude - a.longitude) * perDegreeEast
-    val dy = (b.latitude - a.latitude) * METERS_PER_DEGREE
-    val square = dx * dx + dy * dy
-    val distance = ax * ax + ay * ay - meters * meters
-    if (square == 0.0) return if (distance < 0) 0.0..1.0 else null
-    val half = (ax * dx + ay * dy) / square
-    val root = half * half - distance / square
-    if (root <= 0) return null
-    val start = max(0.0, -half - sqrt(root))
-    val end = min(1.0, -half + sqrt(root))
-    return if (start < end) start..end else null
-  }
-
-  private fun between(a: TrackPoint, b: TrackPoint, part: Double) =
-      when (part) {
-        0.0 -> a
-        1.0 -> b
-        else ->
-            a.copy(
-                latitude = a.latitude + (b.latitude - a.latitude) * part,
-                longitude = a.longitude + (b.longitude - a.longitude) * part,
-            )
-      }
 }

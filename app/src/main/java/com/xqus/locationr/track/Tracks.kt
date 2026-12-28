@@ -49,14 +49,15 @@ object Tracks {
   /** A step that took longer was mostly a wait, which says nothing about the steps around it. */
   private const val WAIT_MILLIS = 2 * 60_000L
 
-  fun summarize(points: List<TrackPoint>): Summary = summarizeSettled(Stays.settle(points))
+  fun summarize(points: List<TrackPoint>): Summary = summarizeSettled(Stays.settle(Strays.remove(points)))
 
   /**
    * The movements and stays since [from]. A stay that began before counts from then on.
    *
    * @param now when the recorder is running, the time until which the last position holds
    */
-  fun summarize(points: List<TrackPoint>, from: Long, now: Long?): Summary {
+  fun summarize(all: List<TrackPoint>, from: Long, now: Long?): Summary {
+    val points = Strays.remove(all)
     val stays = Stays.find(points, now)
     return summarizeSettled(Stays.settle(points, stays).filter { it.timeMillis >= from })
         .copy(drifts = Drifts.of(points, stays, from))

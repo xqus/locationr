@@ -395,12 +395,9 @@ fun TrackMap(
     loadedStyle.getSourceAs<GeoJsonSource>(SQUARE_SOURCE)?.setGeoJson(merged)
   }
 
-  LaunchedEffect(style, content.legs, content.drifts, zoomStep.takeIf { content.drifts.isNotEmpty() }) {
+  LaunchedEffect(style, content.legs) {
     val loadedStyle = style ?: return@LaunchedEffect
-    val lines =
-        withContext(Dispatchers.Default) {
-          Tracks.toGeoJson(Drifts.cut(content.legs, content.drifts, metersPerDp(latitude = 0.0, zoomStep)))
-        }
+    val lines = withContext(Dispatchers.Default) { Tracks.toGeoJson(content.legs) }
     loadedStyle.getSourceAs<GeoJsonSource>(TRACK_SOURCE)?.setGeoJson(lines)
   }
 
@@ -436,7 +433,12 @@ fun TrackMap(
         // The position of the dot, so that the line ends in it.
         val location = if (showPosition && component.isLocationComponentActivated) component.lastKnownLocation else null
         val leg = location?.let { toHere?.invoke(it) }
-        val lines = Drifts.cut(listOfNotNull(leg), content.drifts, metersPerDp(latitude = 0.0, zoomStep))
+        // Inside a stay it would only show how the position of a phone at rest jumps about.
+        val isStill =
+            leg?.points?.last()?.let {
+              Drifts.cover(content.drifts, it.latitude, it.longitude, metersPerDp(latitude = 0.0, zoomStep))
+            } ?: false
+        val lines = listOfNotNull(leg.takeUnless { isStill })
         if (lines != drawn) source.setGeoJson(Tracks.toGeoJson(lines))
         drawn = lines
         if (!showPosition || toHere == null) break
