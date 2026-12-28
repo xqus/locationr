@@ -1,0 +1,2 @@
+• Everyday mode uses less battery: it stops looking for your position while you are still, and starts again when you move. The first part of a trip can be a straight line
+• Friends from before 0.10.0 who were stuck between the old and the new encryption find each other again, once both have this version
