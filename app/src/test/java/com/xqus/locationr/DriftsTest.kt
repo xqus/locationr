@@ -3,14 +3,13 @@ package com.xqus.locationr
 import com.xqus.locationr.track.Drift
 import com.xqus.locationr.track.Drifts
 import com.xqus.locationr.track.HeatSpot
-import com.xqus.locationr.track.Leg
 import com.xqus.locationr.track.Stays
-import com.xqus.locationr.track.Travel
 import com.xqus.locationr.track.distanceMeters
 import com.xqus.locationr.vault.TrackPoint
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,39 +17,25 @@ class DriftsTest {
   private val minute = 60_000L
   private val drift = Drift(60.0, 5.0, 130 * minute, listOf(HeatSpot(60.0, 5.0, 1.0, 1.0)))
 
-  private fun leg(vararg latitudes: Double) =
-      Leg(Travel.Foot, latitudes.mapIndexed { i, it -> TrackPoint(i * minute, it, 5.0, 5f, Float.NaN, false) })
-
   /** East and north in meters. */
   private fun point(minutes: Int, east: Double, north: Double, isNew: Boolean = false) =
       TrackPoint(minutes * minute, north / PER_DEGREE, east / PER_DEGREE, 20f, Float.NaN, isNew)
 
   private fun drifts(points: List<TrackPoint>, from: Long = 0) = Drifts.of(points, Stays.find(points, null), from)
 
-  private fun radius(parts: List<Leg>, latitude: Double) =
-      parts[0].points.last().let { distanceMeters(it.latitude, it.longitude, latitude, 5.0) }
-
   @Test
-  fun `a line through a stay becomes two that end at its edge`() {
-    val parts = Drifts.cut(listOf(leg(59.99, 60.0, 60.01)), listOf(drift), 0.1)
-    assertEquals(2, parts.size)
-    assertTrue("${radius(parts, 60.0)} m", radius(parts, 60.0) in 45.0..60.0)
-    val start = parts[1].points.first()
-    assertEquals(radius(parts, 60.0), distanceMeters(start.latitude, start.longitude, 60.0, 5.0), 0.5)
+  fun `covers its visible ground`() {
+    assertTrue(Drifts.cover(listOf(drift), 60.0 + 40 / PER_DEGREE, 5.0, 0.1))
+    assertFalse(Drifts.cover(listOf(drift), 60.0 + 65 / PER_DEGREE, 5.0, 0.1))
+    assertFalse(Drifts.cover(emptyList(), 60.0, 5.0, 0.1))
   }
 
   @Test
   fun `seen from afar the edge is where the smallest spot ends`() {
-    val parts = Drifts.cut(listOf(leg(59.9, 60.1)), listOf(drift), 100.0)
     // 100 m per dp at the equator is 50 m at 60 degrees north.
-    assertEquals(Drifts.LEAST_SPOT_DP * 0.85 * 50, radius(parts, 60.0), 1.0)
-  }
-
-  @Test
-  fun `lines inside vanish and lines elsewhere stay`() {
-    assertTrue(Drifts.cut(listOf(leg(60.0, 60.0001)), listOf(drift), 0.1).isEmpty())
-    val away = leg(60.1, 60.2, 60.3)
-    assertEquals(listOf(away), Drifts.cut(listOf(away), listOf(drift), 0.1))
+    val edge = Drifts.LEAST_SPOT_DP * 0.85 * 50
+    assertTrue(Drifts.cover(listOf(drift), 60.0 + (edge - 2) / PER_DEGREE, 5.0, 100.0))
+    assertFalse(Drifts.cover(listOf(drift), 60.0 + (edge + 2) / PER_DEGREE, 5.0, 100.0))
   }
 
   @Test

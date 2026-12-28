@@ -28,8 +28,9 @@ class Visits(val pois: Pois, /** By index of the place. */ val byPlace: Map<Int,
      *
      * @param now when the recorder is running, the time until which the last position holds
      */
-    fun of(points: List<TrackPoint>, pois: Pois, now: Long?, zone: ZoneId = ZoneId.systemDefault()): Visits {
+    fun of(all: List<TrackPoint>, pois: Pois, now: Long?, zone: ZoneId = ZoneId.systemDefault()): Visits {
       if (pois.places.isEmpty()) return Visits(pois, emptyMap())
+      val points = Strays.remove(all)
       val found = Stays.find(points, now)
       val seen = Seen(pois, zone)
       val track = Stays.settle(points, found)

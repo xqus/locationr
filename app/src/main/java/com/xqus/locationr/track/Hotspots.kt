@@ -44,12 +44,12 @@ class Hotspots(val squares: List<Hotspot>, val areas: List<Pair<String, Long>>) 
     private const val STEP_METERS = 50.0
 
     /**
-     * @param points the whole history, because the recorder is quiet while the phone lies still: the
+     * @param all the whole history, because the recorder is quiet while the phone lies still: the
      *   position that holds at [from] can be from hours before
      * @param now when the recorder is running, the time until which the last position holds
      */
     fun of(
-        points: List<TrackPoint>,
+        all: List<TrackPoint>,
         geo: Geo,
         now: Long?,
         from: Long = Long.MIN_VALUE,
@@ -58,7 +58,7 @@ class Hotspots(val squares: List<Hotspot>, val areas: List<Pair<String, Long>>) 
       val time = HashMap<Long, Long>()
       fun add(latitude: Double, longitude: Double, millis: Long) =
           time.merge(Grid.cell(latitude, longitude), millis, Long::plus)
-      val settled = Stays.settle(points)
+      val settled = Stays.settle(Strays.remove(all))
       settled.forEachIndexed { i, point ->
         val next = settled.getOrNull(i + 1)
         val meters = next?.let { distanceMeters(point, it) } ?: 0.0

@@ -8,6 +8,7 @@ import com.xqus.locationr.geo.Pois
 import com.xqus.locationr.track.Insights
 import com.xqus.locationr.track.Leg
 import com.xqus.locationr.track.Stays
+import com.xqus.locationr.track.Strays
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.Travel
 import com.xqus.locationr.track.Visits
@@ -56,7 +57,7 @@ class Shareable(
     private val pois: Pois,
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
-  private val outside = points.withoutPrivate(zones)
+  private val outside = Strays.remove(points).withoutPrivate(zones)
   // Again after settling, because the middle of a stay beside a zone can lie inside it.
   private val settled = Stays.settle(outside).withoutPrivate(zones)
   private val whole by lazy { Insights.of(settled, geo, now = null, zone) }

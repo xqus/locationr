@@ -71,7 +71,8 @@ class Insights(
     /**
      * @param now when the recorder is running, the time until which the last position holds
      */
-    fun of(points: List<TrackPoint>, geo: Geo, now: Long?, zone: ZoneId = ZoneId.systemDefault()): Insights {
+    fun of(all: List<TrackPoint>, geo: Geo, now: Long?, zone: ZoneId = ZoneId.systemDefault()): Insights {
+      val points = Strays.remove(all)
       val stays = Stays.find(points, now).map { it.stay }
       val spots = spots(stays, zone)
       val home = spots.maxByOrNull { it.nightMillis }?.takeIf { it.nightMillis >= 3 * HOUR }
