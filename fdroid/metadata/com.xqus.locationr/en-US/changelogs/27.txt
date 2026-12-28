@@ -1,0 +1,2 @@
+• The route no longer shows false trips out of a place where you stayed and straight back, also on earlier days, and distances get more correct
+• The route now goes through a stay instead of stopping at its edge
