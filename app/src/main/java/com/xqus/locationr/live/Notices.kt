@@ -30,7 +30,7 @@ internal class Notices(private val context: Context) {
     val others = actions(mode, isSharing = live.isNotEmpty())
     val recording = context.getString(R.string.notice_recording, context.getString(label(mode)))
     if (live.isEmpty()) {
-      return RecorderNotice(recording, context.getString(R.string.notice_stored), actions = others)
+      return RecorderNotice(recording, context.getString(R.string.notice_stored), actions = others, onOpen = openMap())
     }
     val endings = endings(live)
     val lines =
@@ -57,13 +57,7 @@ internal class Notices(private val context: Context) {
         actions =
             listOf(RecorderNotice.Action(context.getString(R.string.stop_sharing), broadcast<LiveReceiver>(LiveReceiver.STOP))) +
                 others,
-        onOpen =
-            PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN_FRIENDS),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            ),
+        onOpen = openMap(),
         publicTitle = context.getString(R.string.notice_sharing_public),
     )
   }
@@ -78,6 +72,7 @@ internal class Notices(private val context: Context) {
             ended ?: nothing,
             lines = listOfNotNull(nothing, ended),
             actions = AUTOMATIC.map(::pick),
+            onOpen = openMap(),
             publicTitle = if (ended == null) null else context.getString(R.string.mode_paused),
         )
     manager.notify(PAUSED_ID, notice.build(context, isOngoing = false))
@@ -124,6 +119,14 @@ internal class Notices(private val context: Context) {
 
   private fun action(label: Int, action: String) =
       RecorderNotice.Action(context.getString(label), broadcast<NoticeReceiver>(action))
+
+  private fun openMap() =
+      PendingIntent.getActivity(
+          context,
+          0,
+          Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN_MAP),
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
 
   private inline fun <reified T : BroadcastReceiver> broadcast(action: String) =
       PendingIntent.getBroadcast(

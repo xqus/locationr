@@ -80,7 +80,7 @@ import org.owntracks.android.services.Recorder
 
 /**
  * @param place to be shown first, larger than the others
- * @param wantsFriends true to open the friends, as the notification does
+ * @param wantsMap true to close what covers the map, as the notifications do
  * @param onList opens a place list
  * @param onDay opens a day of the timeline
  */
@@ -90,8 +90,8 @@ fun MapScreen(
     access: LocationAccess,
     friends: Friends,
     place: Poi?,
-    wantsFriends: Boolean,
-    onFriendsShown: () -> Unit,
+    wantsMap: Boolean,
+    onMapShown: () -> Unit,
     onList: (String) -> Unit,
     onDay: (LocalDate) -> Unit,
     onLock: () -> Unit,
@@ -104,13 +104,6 @@ fun MapScreen(
   var showAbout by remember { mutableStateOf(false) }
   var showFriends by remember { mutableStateOf(false) }
   var friendsStart by remember { mutableStateOf<FriendStart?>(null) }
-  LaunchedEffect(wantsFriends) {
-    if (wantsFriends) {
-      friendsStart = null
-      showFriends = true
-      onFriendsShown()
-    }
-  }
   /** The id of the friend who was tapped on the map. */
   var tapped by remember { mutableStateOf<String?>(null) }
   /** The index of the place that was tapped, and the lists it is an index into on the map. */
@@ -118,6 +111,16 @@ fun MapScreen(
   /** The friend to center on, and how many times one was picked. */
   var focus by remember { mutableStateOf<Pair<LivePosition, Int>?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
+  LaunchedEffect(wantsMap) {
+    if (wantsMap) {
+      showAbout = false
+      showFriends = false
+      tapped = null
+      tappedPlace = null
+      confirmDelete = false
+      onMapShown()
+    }
+  }
 
   FetchWhileVisible(friends)
   val friendPins = friendPins(friends)

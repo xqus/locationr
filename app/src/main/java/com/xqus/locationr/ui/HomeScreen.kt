@@ -52,9 +52,9 @@ private enum class Tab(@param:DrawableRes val icon: Int, @param:StringRes val la
 @Composable
 fun HomeScreen(
     vault: Vault,
-    /** True to show the friends over the map. */
-    wantsFriends: Boolean,
-    onFriendsShown: () -> Unit,
+    /** True to go to the map, whatever is open. */
+    wantsMap: Boolean,
+    onMapShown: () -> Unit,
     onLock: () -> Unit,
     onDeleteEverything: () -> Unit,
 ) {
@@ -71,8 +71,8 @@ fun HomeScreen(
   var day by remember { mutableStateOf<LocalDate?>(null) }
   var showsZones by remember { mutableStateOf(false) }
   val wizard = remember { ShareWizard() }
-  LaunchedEffect(wantsFriends) {
-    if (wantsFriends) {
+  LaunchedEffect(wantsMap) {
+    if (wantsMap) {
       place = null
       tab = Tab.Map
     }
@@ -91,8 +91,8 @@ fun HomeScreen(
               access,
               friends,
               place,
-              wantsFriends,
-              onFriendsShown,
+              wantsMap,
+              onMapShown,
               onList = {
                 place = null
                 section = Section.Explore

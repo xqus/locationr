@@ -1,0 +1,1 @@
+• Pressing a notification now opens the map, not the friends list

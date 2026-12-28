@@ -36,19 +36,19 @@ class MainActivity : ComponentActivity() {
   /** Ask by itself once each time the app is opened. After a cancel, the button asks again. */
   private var askOnResume = true
 
-  /** Asked for by the notification, and shown once the app is unlocked. */
-  private var wantsFriends by mutableStateOf(false)
+  /** Asked for by the notifications, and shown once the app is unlocked. */
+  private var wantsMap by mutableStateOf(false)
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    if (intent.action == OPEN_FRIENDS) wantsFriends = true
+    if (intent.action == OPEN_MAP) wantsMap = true
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     // Not when the app is opened again from the list of recent apps.
     val isFromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-    if (savedInstanceState == null && !isFromHistory && intent.action == OPEN_FRIENDS) wantsFriends = true
+    if (savedInstanceState == null && !isFromHistory && intent.action == OPEN_MAP) wantsMap = true
     val bars = SystemBarStyle.light(0, 0)
     enableEdgeToEdge(bars, bars)
     // Keeps the map out of the list of recent apps.
@@ -63,8 +63,8 @@ class MainActivity : ComponentActivity() {
         if (state == LockState.Unlocked) {
           HomeScreen(
               app.vault,
-              wantsFriends,
-              onFriendsShown = { wantsFriends = false },
+              wantsMap,
+              onMapShown = { wantsMap = false },
               onLock = app.lock::lock,
               onDeleteEverything = app::startOver,
           )
@@ -126,6 +126,6 @@ class MainActivity : ComponentActivity() {
   }
 
   companion object {
-    const val OPEN_FRIENDS = "com.xqus.locationr.OPEN_FRIENDS"
+    const val OPEN_MAP = "com.xqus.locationr.OPEN_MAP"
   }
 }
