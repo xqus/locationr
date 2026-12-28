@@ -1,5 +1,6 @@
 package com.xqus.locationr.ui
 
+import android.location.Location
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -68,6 +69,7 @@ import com.xqus.locationr.geo.Pois
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.track.Hotspot
 import com.xqus.locationr.track.Hotspots
+import com.xqus.locationr.track.Leg
 import com.xqus.locationr.track.Summary
 import com.xqus.locationr.track.Tracks
 import com.xqus.locationr.track.cutAt
@@ -187,6 +189,18 @@ fun MapScreen(
                 },
         )
       }
+  // Until the next position is recorded, a line shows the way since the last one.
+  val toHere: ((Location) -> Leg?)? =
+      remember(summary, summaryPeriod, showsHotspots) {
+        val route = summary
+        if (showsHotspots || route == null) return@remember null
+        { location ->
+          val (from, until) = summaryPeriod.millis()
+          val isNow = System.currentTimeMillis() in from..<until
+          if (isNow && Recorder.isOnTrack) Tracks.toHere(route, location.latitude, location.longitude, location.time)
+          else null
+        }
+      }
   Box(Modifier.fillMaxSize()) {
     TrackMap(
         content = content,
@@ -196,6 +210,7 @@ fun MapScreen(
         // Another period can be somewhere else in the world.
         fitKey = Triple(showsHotspots, if (showsHotspots) hotspotsPeriod else summaryPeriod, focus?.second),
         showPosition = access.isGranted,
+        toHere = toHere,
         followRequest = follow,
         onFriend = { tapped = it },
         onPlace = { index -> visits?.let { tappedPlace = it.pois to index } },

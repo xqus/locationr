@@ -43,6 +43,9 @@ object Tracks {
   /** Steps on each side that vote on the speed, so one bad fix does not split a walk. */
   private const val WINDOW = 2
 
+  /** Closer than this the phone may just as well lie still. */
+  private const val LEAST_METERS = 10.0
+
   /** A step that took longer was mostly a wait, which says nothing about the steps around it. */
   private const val WAIT_MILLIS = 2 * 60_000L
 
@@ -71,6 +74,20 @@ object Tracks {
       }
     }
     return Summary(legs, points)
+  }
+
+  /**
+   * The way from the end of the route to where the phone is now, until the next position is recorded.
+   * It is only for drawing. Null if there is none to draw.
+   */
+  fun toHere(summary: Summary, latitude: Double, longitude: Double, timeMillis: Long): Leg? {
+    val last = summary.points.lastOrNull() ?: return null
+    val here = last.copy(latitude = latitude, longitude = longitude, timeMillis = timeMillis, startsNewTrack = false)
+    // The route would not go on there either.
+    if (timeMillis < last.timeMillis || distanceMeters(last, here) < LEAST_METERS || kmh(last, here) > IMPOSSIBLE_KMH) return null
+    val before = summary.legs.lastOrNull().takeIf { timeMillis - last.timeMillis <= WAIT_MILLIS }
+    val travel = before?.travel ?: if (kmh(last, here) > FOOT_MAX_KMH) Travel.Vehicle else Travel.Foot
+    return Leg(travel, listOf(last, here))
   }
 
   private fun legs(track: List<TrackPoint>): List<Leg> {

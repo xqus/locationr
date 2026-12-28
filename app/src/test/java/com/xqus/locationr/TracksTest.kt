@@ -6,6 +6,7 @@ import com.xqus.locationr.vault.TrackPoint
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,6 +121,36 @@ class TracksTest {
     val back = List(5) { home[0].copy(timeMillis = shop.timeMillis + 240_000 + it * 300_000L) }
     val summary = Tracks.summarize(home + shop + back)
     assertEquals(2000.0, summary.footMeters + summary.vehicleMeters, 10.0)
+  }
+
+  @Test
+  fun `a line leads from the route to the phone`() {
+    val walk = north(20, 80.0)
+    val last = walk.last()
+    fun here(meters: Double, seconds: Long, points: List<TrackPoint> = walk) =
+        points.last().let {
+          Tracks.toHere(Tracks.summarize(points), it.latitude + meters / 111_195, it.longitude, it.timeMillis + seconds * 1000)
+        }
+    val leg = here(meters = 40.0, seconds = 30)!!
+    assertEquals(Travel.Foot, leg.travel)
+    assertEquals(last, leg.points.first())
+    assertEquals(40.0, leg.meters, 0.1)
+    // A car in a queue is still a car.
+    assertEquals(Travel.Vehicle, here(40.0, 30, walk + north(20, 1000.0, last))!!.travel)
+    // After a wait, the speed decides.
+    assertEquals(Travel.Vehicle, here(3_000.0, 300)!!.travel)
+  }
+
+  @Test
+  fun `no line leads to a phone that lies still, jumps or was there before`() {
+    val walk = Tracks.summarize(north(20, 80.0))
+    val last = walk.points.last()
+    fun here(meters: Double, seconds: Long) =
+        Tracks.toHere(walk, last.latitude + meters / 111_195, last.longitude, last.timeMillis + seconds * 1000)
+    assertNull(here(5.0, 30))
+    assertNull(here(50_000.0, 30))
+    assertNull(here(40.0, -30))
+    assertNull(Tracks.toHere(Tracks.summarize(emptyList()), 60.0, 5.0, 0))
   }
 
   @Test

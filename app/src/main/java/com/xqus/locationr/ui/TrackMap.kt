@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RectF
+import android.location.Location
 import android.view.Gravity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -27,6 +28,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withStarted
 import com.xqus.locationr.LocationrApp
 import com.xqus.locationr.R
@@ -111,6 +113,7 @@ import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.textAnchor
 import org.maplibre.android.style.layers.PropertyFactory.textColor
@@ -132,6 +135,16 @@ import org.maplibre.geojson.Polygon
 /** OpenFreeMap's light OpenStreetMap style, unless the user chose another. No account or key, and app use is allowed. */
 private const val STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 private const val TRACK_SOURCE = "tracks"
+
+/** The way from the end of the route to the position of the phone. */
+private const val HERE_SOURCE = "here"
+
+/** Paler than the route, because it is not recorded yet. */
+private const val HERE_OPACITY = 0.5f
+
+/** The map learns its position about once a second. */
+private const val HERE_MILLIS = 1_000L
+
 private const val SQUARE_SOURCE = "squares"
 private const val DRIFT_SOURCE = "drifts"
 private const val PLACE_SOURCE = "places"
@@ -229,6 +242,7 @@ data class MapInsets(val top: Dp, val bottom: Dp, val side: Dp)
 /**
  * @param fitKey the view is fitted to the content once for each value
  * @param ready true once the content is complete, so the view can fit it
+ * @param toHere what to draw from the route to the position of the phone, with [showPosition]
  * @param followRequest increase to center on the user
  * @param isInteractive false for a picture inside a scrolling page
  * @param focus moves the map whenever it changes, instead of fitting it to the content
@@ -246,6 +260,7 @@ fun TrackMap(
     modifier: Modifier = Modifier,
     fitKey: Any = Unit,
     showPosition: Boolean = false,
+    toHere: ((Location) -> Leg?)? = null,
     followRequest: Int = 0,
     isInteractive: Boolean = true,
     focus: MapFocus? = null,
@@ -409,6 +424,24 @@ fun TrackMap(
       )
       isLocationComponentEnabled = true
       renderMode = RenderMode.NORMAL
+    }
+  }
+
+  LaunchedEffect(style, map, showPosition, toHere, content.drifts, zoomStep.takeIf { content.drifts.isNotEmpty() }) {
+    val source = style?.getSourceAs<GeoJsonSource>(HERE_SOURCE) ?: return@LaunchedEffect
+    val component = map?.locationComponent ?: return@LaunchedEffect
+    var drawn: List<Leg>? = null
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      while (true) {
+        // The position of the dot, so that the line ends in it.
+        val location = if (showPosition && component.isLocationComponentActivated) component.lastKnownLocation else null
+        val leg = location?.let { toHere?.invoke(it) }
+        val lines = Drifts.cut(listOfNotNull(leg), content.drifts, metersPerDp(latitude = 0.0, zoomStep))
+        if (lines != drawn) source.setGeoJson(Tracks.toGeoJson(lines))
+        drawn = lines
+        if (!showPosition || toHere == null) break
+        delay(HERE_MILLIS)
+      }
     }
   }
 
@@ -675,27 +708,8 @@ private fun Style.addHistoryLayers() {
   if (names == null) addLayer(squares) else addLayerBelow(squares, names.id)
   addSource(GeoJsonSource(DRIFT_SOURCE))
   addLayerAbove(driftLayer(), squares.id)
-  addSource(GeoJsonSource(TRACK_SOURCE))
-  addLayer(
-      LineLayer("track-vehicle", TRACK_SOURCE)
-          .withFilter(eq(get("travel"), literal(Travel.Vehicle.id)))
-          .withProperties(
-              lineColor(Kit.voyage.toArgb()),
-              lineWidth(3f),
-              lineDasharray(arrayOf(2f, 1.5f)),
-              lineJoin(Property.LINE_JOIN_ROUND),
-          ),
-  )
-  addLayer(
-      LineLayer("track-foot", TRACK_SOURCE)
-          .withFilter(eq(get("travel"), literal(Travel.Foot.id)))
-          .withProperties(
-              lineColor(Kit.trail.toArgb()),
-              lineWidth(3f),
-              lineCap(Property.LINE_CAP_ROUND),
-              lineJoin(Property.LINE_JOIN_ROUND),
-          ),
-  )
+  addRouteLayers("here", HERE_SOURCE, HERE_OPACITY)
+  addRouteLayers("track", TRACK_SOURCE, opacity = 1f)
   addSource(GeoJsonSource(ZONE_NAME_SOURCE))
   addLayer(
       SymbolLayer("zone-names", ZONE_NAME_SOURCE)
@@ -750,6 +764,32 @@ private fun Style.addHistoryLayers() {
               iconOpacity(get("opacity")),
               iconAllowOverlap(true),
               iconIgnorePlacement(true),
+          ),
+  )
+}
+
+private fun Style.addRouteLayers(id: String, source: String, opacity: Float) {
+  addSource(GeoJsonSource(source))
+  addLayer(
+      LineLayer("$id-vehicle", source)
+          .withFilter(eq(get("travel"), literal(Travel.Vehicle.id)))
+          .withProperties(
+              lineColor(Kit.voyage.toArgb()),
+              lineOpacity(opacity),
+              lineWidth(3f),
+              lineDasharray(arrayOf(2f, 1.5f)),
+              lineJoin(Property.LINE_JOIN_ROUND),
+          ),
+  )
+  addLayer(
+      LineLayer("$id-foot", source)
+          .withFilter(eq(get("travel"), literal(Travel.Foot.id)))
+          .withProperties(
+              lineColor(Kit.trail.toArgb()),
+              lineOpacity(opacity),
+              lineWidth(3f),
+              lineCap(Property.LINE_CAP_ROUND),
+              lineJoin(Property.LINE_JOIN_ROUND),
           ),
   )
 }

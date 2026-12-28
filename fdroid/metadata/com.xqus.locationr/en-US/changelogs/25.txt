@@ -1,0 +1,1 @@
+• On the map, a paler line leads from your route to where you are now, until the next position is recorded

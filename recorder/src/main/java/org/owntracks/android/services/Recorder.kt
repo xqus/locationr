@@ -73,6 +73,10 @@ object Recorder {
   val isFollowing: Boolean
     get() = recording.value && mode.value != MonitoringMode.Manual
 
+  /** True if the next position comes by itself and continues the route. */
+  val isOnTrack: Boolean
+    get() = isFollowing && !nextFixStartsNewTrack
+
   /** True if a movement would be noticed now. */
   fun isWatching(context: Context): Boolean =
       isFollowing &&

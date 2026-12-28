@@ -67,6 +67,12 @@ class WatcherTest {
     while (!isTrue()) delay(10)
   }
 
+  /** The server counts a connection just after it has answered. */
+  private suspend fun assertAsked(times: Int) {
+    until { asked.size >= times }
+    assertEquals(times, asked.size)
+  }
+
   @Test
   fun `news comes to the right mailbox`() = watching { watcher ->
     watcher.follow(targets(1, 2))
@@ -91,10 +97,10 @@ class WatcherTest {
       watcher.follow(targets(1))
       watcher.settle()
     }
-    assertEquals(1, asked.size)
+    assertAsked(1)
     watcher.follow(targets(1, 2))
     watcher.settle()
-    assertEquals(2, asked.size)
+    assertAsked(2)
     assertTrue(watcher.isLive(address, box(2)))
     watcher.follow(emptyList())
     assertFalse(watcher.isLive(address, box(1)))
@@ -118,7 +124,7 @@ class WatcherTest {
       watcher.follow(targets(1))
       watcher.settle()
     }
-    assertEquals(1, asked.size)
+    assertAsked(1)
     assertFalse(watcher.isLive(address, box(1)))
     assertEquals(setOf(address), tooOld)
   }
@@ -130,7 +136,7 @@ class WatcherTest {
       watcher.follow(targets(1))
       watcher.settle()
     }
-    assertEquals(3, asked.size)
+    assertAsked(3)
     assertTrue(tooOld.isEmpty())
   }
 
