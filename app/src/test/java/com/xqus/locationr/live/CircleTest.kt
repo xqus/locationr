@@ -644,6 +644,68 @@ class CircleTest {
   }
 
   @Test
+  fun `a move goes on after what was to be sent is lost`() {
+    beOldFriends()
+    lower.open()
+    higher.look()
+    assertEquals(Stage.Friend, higher.friend(lower)?.stage)
+    lower.disk = Outbox.State()
+    lower.restart()
+    lower.look()
+    higher.look()
+    assertFriends()
+    assertShares(lower.also { it.share(higher) }, higher)
+  }
+
+  @Test
+  fun `a move goes on after the keys of the request are lost`() {
+    beOldFriends()
+    lower.open()
+    higher.move()
+    higher.shareOld(lower)
+    higher.look()
+    higher.circle.verify(lower.id, true)
+    // As phones did up to version 0.19.0.
+    lower.book.save(checkNotNull(lower.friend(higher)), null)
+    lower.disk = Outbox.State()
+    lower.restart()
+    assertNull(lower.look())
+    // The other phone finds the new request, and what it shares goes on.
+    now += HOUR
+    higher.look()
+    assertEquals(now, lower.look()?.sentAt)
+    higher.look()
+    assertFriends()
+    assertTrue(higher.friend(lower)!!.isVerified)
+    assertShares(higher, lower)
+    assertTrue(both.none { it.circle.sources().single().isOldAllowed })
+  }
+
+  @Test
+  fun `friends who are stuck between the versions can remove each other and start anew`() {
+    for (first in both) {
+      val second = both.single { it != first }
+      beOldFriends()
+      lower.open()
+      higher.shareOld(lower)
+      lower.shareOld(higher)
+      higher.look()
+      lower.book.save(checkNotNull(lower.friend(higher)), null)
+      lower.disk = Outbox.State()
+      lower.restart()
+      first.remove(second)
+      second.look()
+      second.friend(first)?.let { second.remove(first) }
+      first.look()
+      befriend(second, first)
+      assertFriends()
+      assertShares(first.also { it.share(second) }, second)
+      assertShares(second.also { it.share(first) }, first)
+      both.forEach { phone -> phone.remove(both.single { it != phone }) }
+    }
+  }
+
+  @Test
   fun `the request to move is repeated until the friend updates`() {
     beOldFriends()
     repeat(60) {

@@ -72,7 +72,6 @@ class Friends(
   private val newest = HashMap<String, Long>()
   private val channels = HashMap<String, Channels>()
   private var lookedAt = 0L
-  private val movedLookedAt = HashMap<String, Long>()
   /** Relays that have to be asked for news. */
   private val oldRelays = mutableSetOf<String>()
 
@@ -194,20 +193,24 @@ class Friends(
     now = System.currentTimeMillis()
     if (!monitor.isOnline()) return@coroutineScope
     val sources = live.withCircle { sources() } ?: return@coroutineScope
-    val looks = live.withCircle { looks(settings.relay) }.orEmpty()
+    val looks = live.withCircle { allLooks(settings.relay) }.orEmpty()
     watcher.follow(sources.mapNotNull(::target) + looks.map(::target))
     watcher.settle()
-    val others = sources.filterNot { it.mailbox != null && watcher.isLive(it.friend.relay, it.mailbox) }
+    val others = sources.filterNot {
+      !it.isOldAllowed && it.mailbox != null && watcher.isLive(it.friend.relay, it.mailbox)
+    }
     if (others.isEmpty()) return@coroutineScope
     others.map { async(Dispatchers.IO) { fetch(it) } }.awaitAll()
     now = System.currentTimeMillis()
     refresh()
   }
 
-  /** Null for a friend who may use version 1. Which of the two mailboxes counts then takes asking. */
+  /** Only for version 2. A friend who may use version 1 is also asked now and then. */
   private fun target(source: Circle.Source): Watcher.Target? {
-    if (source.mailbox == null || source.isOldAllowed) return null
+    if (source.mailbox == null) return null
     return Watcher.Target(source.friend.relay, source.mailbox) { message ->
+      // What is shown is from version 1 then.
+      if (message == null && source.isOldAllowed) return@Target
       onAnswer(source.friend, message)
       now = System.currentTimeMillis()
       refresh()
@@ -231,16 +234,6 @@ class Friends(
     refresh()
   }
 
-  /** The map was opened. */
-  internal fun onOpened() = synchronized(movedLookedAt) { movedLookedAt.clear() }
-
-  /** Whether a friend of version 1 has moved to version 2 is not worth a request each time. */
-  private fun canHaveMoved(friend: Friend): Boolean =
-      synchronized(movedLookedAt) {
-        val time = System.currentTimeMillis()
-        (time - (movedLookedAt[friend.id] ?: 0) >= REQUEST_MILLIS).also { if (it) movedLookedAt[friend.id] = time }
-      }
-
   /**
    * Without an answer the last position stays, and its age tells how old it is.
    *
@@ -252,7 +245,8 @@ class Friends(
     val isOldFirst = friend.stage == Friend.Stage.Old
     if (isOldFirst) {
       val position = fetchOld(friend).getOrElse { return false }
-      if (position != null || source.mailbox == null || !canHaveMoved(friend)) {
+      // Once the friend has moved, their mailbox of version 1 is empty.
+      if (position != null || source.mailbox == null) {
         show(friend, position)
         return true
       }
@@ -346,7 +340,6 @@ fun FetchWhileVisible(friends: Friends) {
   LaunchedEffect(friends, friends.all.map { it.id to it.stage }) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
       try {
-        friends.onOpened()
         // A connection on a network that is gone would only look open.
         friends.monitor.networks().collectLatest {
           coroutineScope {

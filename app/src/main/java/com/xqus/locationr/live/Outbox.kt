@@ -293,8 +293,12 @@ internal class Outbox(
   fun open(line: Line) {
     state = state.copy(lines = state.lines.filterNot { it.friendId == line.friendId } + line)
     val before = shares.firstOrNull { it.friendId == line.friendId } ?: return
+    // The friend could not read what was sent with other keys of version 2.
+    if (before.channel == null) {
+      return edit { if (it === before) it.copy(relay = line.relay, hasNews = true, failures = 0) else it }
+    }
     // A single position that was sent is gone within the hour.
-    val old = before.channel?.takeUnless { before.isOnce && before.sent != null } ?: return
+    val old = before.channel.takeUnless { before.isOnce && before.sent != null } ?: return
     add(Errand(line.friendId, before.relay, old.mailbox, null, before.heldUntil, before.heldUntil))
     shares =
         shares.mapNotNull {

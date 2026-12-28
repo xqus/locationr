@@ -303,6 +303,10 @@ once a day until it is answered. The other phone looks for it when the map opens
 and approves it without asking, since each has scanned the other in person. It refuses such a request
 from any other key. A friend may update much later, so none of this has a time limit.
 
+If the first phone has lost what it was to repeat, it makes the same request again, with the same `id` and
+keys. The other phone goes on looking until it has read a version 2 message. If it then finds a request with
+another `id`, the first phone has lost its keys, and it approves again with new ones.
+
 Until then they go on with version 1, and the phone that approved also reads the version 1 mailbox when
 that of version 2 is empty. The app shows that the friend has to update for the new encryption.
 From the first version 2 message, a phone never again sends or accepts version 1 with this friend, and
