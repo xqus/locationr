@@ -3,7 +3,8 @@ package org.owntracks.android.services
 // Derived from OwnTracks' BackgroundService. Modified for Locationr, 2026: messaging, contacts,
 // geofences and geocoding are removed, the foreground service type is "location", and accepted
 // fixes go to Recorder.sink. The app can change the notification. Fast movement is followed closely,
-// and the location ping looks for a new position instead of repeating the last one.
+// the location ping looks for a new position instead of repeating the last one, and Everyday mode
+// rests while the phone lies still.
 
 import android.Manifest
 import android.app.AlarmManager
@@ -51,6 +52,10 @@ class BackgroundService : LifecycleService() {
   }
   private val processor = LocationProcessor(distance)
   private val pace = Pace(distance)
+  private lateinit var motion: MotionSensor
+
+  /** No locations are asked for, because the phone has not moved for a while. */
+  private var isResting = false
 
   private val callback = callback({ onLocationChanged(it) })
   private val checkCallback = callback(::onChecked) { onChecked(null) }
@@ -80,6 +85,12 @@ class BackgroundService : LifecycleService() {
         getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "locationr:check")
             .apply { setReferenceCounted(false) }
+    motion =
+        MotionSensor(this) {
+          // The phone could sleep again before the handler gets to it. It is let go of there.
+          checkLock.acquire(CHECK_LIMIT.inWholeMilliseconds)
+          handler.post(::onMotion)
+        }
     checkAlarm =
         PendingIntent.getBroadcast(
             this,
@@ -112,6 +123,7 @@ class BackgroundService : LifecycleService() {
     unregisterReceiver(checkReceiver)
     // After what is already waiting there, which could ask for locations.
     handler.post {
+      motion.cancel()
       locationProviderClient.removeLocationUpdates(callback)
       alarms.cancel(checkAlarm)
       if (checkLock.isHeld) checkLock.release()
@@ -162,19 +174,36 @@ class BackgroundService : LifecycleService() {
 
   private fun startMode() {
     pace.reset()
+    motion.cancel()
+    isResting = false
     setupLocationRequest()
-    if (Recorder.mode.value == MonitoringMode.Significant) planCheck(AFTER_MOVING) else alarms.cancel(checkAlarm)
+    if (Recorder.mode.value.isChecked) planCheck(AFTER_MOVING) else alarms.cancel(checkAlarm)
+  }
+
+  private val MonitoringMode.isChecked
+    get() = this == MonitoringMode.Significant || this == MonitoringMode.Everyday
+
+  /** Looking for GPS every minute costs much, and finds nothing new while the phone lies still. */
+  private fun rest() {
+    if (isResting || !motion.waitForMotion()) return
+    isResting = true
+    locationProviderClient.removeLocationUpdates(callback)
+  }
+
+  private fun onMotion() {
+    if (isResting) startMode()
+    if (checkLock.isHeld) checkLock.release()
   }
 
   private fun onLocationChanged(location: Location) {
     val mode = Recorder.mode.value
-    // One could be on its way when the mode changes.
-    if (mode == MonitoringMode.Manual) return
+    // One could be on its way when that changes.
+    if (mode == MonitoringMode.Manual || isResting) return
     val fix = location.toFix()
     val hasNewPace = pace.follow(fix, mode)
     if (hasNewPace) setupLocationRequest()
     val isRecorded = record(location, fix, mode)
-    if (isRecorded && mode == MonitoringMode.Significant || hasNewPace && pace.isFast) planCheck(AFTER_MOVING)
+    if (isRecorded && mode.isChecked || hasNewPace && pace.isFast) planCheck(AFTER_MOVING)
   }
 
   /** True if it was worth keeping. */
@@ -205,7 +234,8 @@ class BackgroundService : LifecycleService() {
 
   /**
    * The location ping of OwnTracks. Significant mode can stop up to 500 m before the place where the
-   * phone ends up, so this finds out where that is.
+   * phone ends up, so this finds out where that is. Everyday mode rests from the first one on, and the
+   * ones after it are for movement that the sensor did not notice.
    */
   private fun planCheck(delay: Duration) =
       alarms.setAndAllowWhileIdle(
@@ -218,10 +248,14 @@ class BackgroundService : LifecycleService() {
     if (!hasLocationPermission()) return
     // Without a signal, as in a garage, nothing else would end it.
     if (pace.rest(System.currentTimeMillis())) setupLocationRequest()
-    if (Recorder.mode.value != MonitoringMode.Significant) {
-      if (pace.isFast) planCheck(AFTER_MOVING)
+    val mode = Recorder.mode.value
+    if (pace.isFast && mode != MonitoringMode.Significant) return planCheck(AFTER_MOVING)
+    if (mode == MonitoringMode.Everyday && !isResting) {
+      rest()
+      if (isResting) planCheck(WHILE_STILL)
       return
     }
+    if (!mode.isChecked) return
     planCheck(WHILE_STILL)
     // The phone may sleep again when this returns, and Android gives up after 30 seconds.
     checkLock.acquire(CHECK_LIMIT.inWholeMilliseconds)
@@ -234,9 +268,9 @@ class BackgroundService : LifecycleService() {
 
   private fun onChecked(location: Location?) {
     val mode = Recorder.mode.value
-    if (location != null && mode == MonitoringMode.Significant) {
+    if (location != null && mode.isChecked) {
       val hasMoved = record(location, location.toFix(), mode, displacementMeters = CHECK_METERS)
-      if (hasMoved) planCheck(AFTER_MOVING)
+      if (hasMoved && isResting) startMode() else if (hasMoved) planCheck(AFTER_MOVING)
     }
     if (checkLock.isHeld) checkLock.release()
   }
