@@ -61,6 +61,10 @@ class LocationProcessor(private val distanceMeters: (Fix, Fix) -> Float) {
     return if (verdict == Verdict.Record && startsNewTrack) Verdict.RecordAsNewTrack else verdict
   }
 
+  /** True if [process] would record the fix. */
+  fun wouldRecord(fix: Fix, mode: MonitoringMode, displacementMeters: Float): Boolean =
+      judge(fix, mode, displacementMeters) != Verdict.Drop
+
   private fun judge(fix: Fix, mode: MonitoringMode, displacementMeters: Float): Verdict {
     if (fix.accuracyMeters > IGNORE_INACCURATE_METERS) return Verdict.Drop
     val last = last ?: return Verdict.Record
