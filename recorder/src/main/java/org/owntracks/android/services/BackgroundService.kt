@@ -4,7 +4,7 @@ package org.owntracks.android.services
 // geofences and geocoding are removed, the foreground service type is "location", and accepted
 // fixes go to Recorder.sink. The app can change the notification. Fast movement is followed closely,
 // the location ping looks for a new position instead of repeating the last one, and Everyday mode
-// rests while the phone lies still.
+// rests while the phone lies still, also if a single position is wrong.
 
 import android.Manifest
 import android.app.AlarmManager
@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.drop
@@ -52,10 +53,15 @@ class BackgroundService : LifecycleService() {
   }
   private val processor = LocationProcessor(distance)
   private val pace = Pace(distance)
+  private val stillness = Stillness(AFTER_MOVING.inWholeMilliseconds, distance)
   private lateinit var motion: MotionSensor
 
   /** No locations are asked for, because the phone has not moved for a while. */
   private var isResting = false
+
+  /** The phone seems to have moved while it rested, and is asked once more. */
+  private var isConfirming = false
+  private val confirm = Runnable(::lookOnce)
 
   private val callback = callback({ onLocationChanged(it) })
   private val checkCallback = callback(::onChecked) { onChecked(null) }
@@ -176,6 +182,8 @@ class BackgroundService : LifecycleService() {
     pace.reset()
     motion.cancel()
     isResting = false
+    handler.removeCallbacks(confirm)
+    isConfirming = false
     setupLocationRequest()
     if (Recorder.mode.value.isChecked) planCheck(AFTER_MOVING) else alarms.cancel(checkAlarm)
   }
@@ -203,7 +211,12 @@ class BackgroundService : LifecycleService() {
     val hasNewPace = pace.follow(fix, mode)
     if (hasNewPace) setupLocationRequest()
     val isRecorded = record(location, fix, mode)
-    if (isRecorded && mode.isChecked || hasNewPace && pace.isFast) planCheck(AFTER_MOVING)
+    val wait = if (isRecorded) stillness.after(fix).milliseconds else AFTER_MOVING
+    when {
+      hasNewPace && pace.isFast -> planCheck(AFTER_MOVING)
+      isRecorded && mode == MonitoringMode.Everyday -> planCheck(wait)
+      isRecorded && mode.isChecked -> planCheck(AFTER_MOVING)
+    }
   }
 
   /** True if it was worth keeping. */
@@ -259,6 +272,10 @@ class BackgroundService : LifecycleService() {
     planCheck(WHILE_STILL)
     // The phone may sleep again when this returns, and Android gives up after 30 seconds.
     checkLock.acquire(CHECK_LIMIT.inWholeMilliseconds)
+    lookOnce()
+  }
+
+  private fun lookOnce() {
     try {
       locationProviderClient.singleHighAccuracyLocation(checkCallback, locationThread.looper)
     } catch (_: SecurityException) {
@@ -268,6 +285,18 @@ class BackgroundService : LifecycleService() {
 
   private fun onChecked(location: Location?) {
     val mode = Recorder.mode.value
+    val isFirst = !isConfirming
+    isConfirming = false
+    if (location != null && isResting && isFirst && processor.wouldRecord(location.toFix(), mode, CHECK_METERS)) {
+      // One wrong position is common indoors, and would keep the phone looking for minutes. An alarm
+      // could be held back for much longer than this.
+      isConfirming = true
+      checkLock.acquire((CONFIRM_DELAY + CHECK_LIMIT).inWholeMilliseconds)
+      handler.postDelayed(confirm, CONFIRM_DELAY.inWholeMilliseconds)
+      return
+    }
+    // It may have moved, but there is no telling now.
+    if (location == null && !isFirst) planCheck(AFTER_MOVING)
     if (location != null && mode.isChecked) {
       val hasMoved = record(location, location.toFix(), mode, displacementMeters = CHECK_METERS)
       if (hasMoved && isResting) startMode() else if (hasMoved) planCheck(AFTER_MOVING)
@@ -342,5 +371,8 @@ class BackgroundService : LifecycleService() {
     val WHILE_STILL = 14.minutes
     val CHECK_LIMIT = 35.seconds
     const val CHECK_METERS = 30f
+
+    /** Android answers with the last position again if it is less than 30 seconds old. */
+    val CONFIRM_DELAY = 40.seconds
   }
 }
