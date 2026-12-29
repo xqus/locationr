@@ -224,8 +224,9 @@ fun MapScreen(
         TopBar {
           PeriodButton(period) {
             period = it
-            // Show the period now, and no longer the user's own position.
+            // Show the period now, and no longer the user's own position or a friend.
             follow = 0
+            focus = null
           }
           VerticalDivider(Modifier.height(24.dp), color = Kit.lineStrong)
           Box(Modifier.weight(1f)) { if (showsHotspots) MostTime(hotspots) else Distances(summary) }

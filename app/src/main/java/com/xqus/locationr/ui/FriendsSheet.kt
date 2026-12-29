@@ -18,20 +18,23 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -45,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,8 +67,8 @@ import com.xqus.locationr.live.Incoming
 import com.xqus.locationr.live.Invite
 import com.xqus.locationr.live.LivePosition
 import com.xqus.locationr.live.Protocol
-import com.xqus.locationr.live.Settings
 import com.xqus.locationr.live.Sent
+import com.xqus.locationr.live.Settings
 import com.xqus.locationr.live.Share
 import com.xqus.locationr.live.VerifyCode
 import com.xqus.locationr.live.toBase64Url
@@ -118,7 +122,7 @@ internal fun FriendsSheet(
   }
   Sheet(back) {
     when (val page = pages.lastOrNull()) {
-      null -> FriendList(friends, pages::add, back)
+      null -> FriendList(friends, pages::add, onShow, back)
       FriendsPage.Code -> CodePage(
               friends,
               onScan = { pages += FriendsPage.Scan },
@@ -237,7 +241,12 @@ internal fun until(share: Share): String =
 internal fun clock(time: Long): String = if (time == midnight()) stringResource(R.string.midnight) else Format.time(time)
 
 @Composable
-private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: () -> Unit) =
+private fun FriendList(
+    friends: Friends,
+    onOpen: (FriendsPage) -> Unit,
+    onShow: (LivePosition) -> Unit,
+    onBack: () -> Unit,
+) =
     SubPage(stringResource(R.string.friends), onBack) {
       val now = rememberNow()
       val stored by friends.live.shares.collectAsStateWithLifecycle()
@@ -291,12 +300,14 @@ private fun FriendList(friends: Friends, onOpen: (FriendsPage) -> Unit, onBack: 
         KitCard {
           all.forEachIndexed { i, friend ->
             if (i > 0) RowDivider()
+            val position = friends.positionOf(friend)
             FriendRow(
                 friend,
                 shares[friend.id],
-                friends.positionOf(friend)?.let { stringResource(R.string.shares_with_you, age(it, friends.now)) }
+                position?.let { stringResource(R.string.shares_with_you, age(it, friends.now)) }
                     ?: stringResource(R.string.not_sharing),
                 onOpen = { onOpen(FriendsPage.One(friend.id)) },
+                onShow = position?.let { { onShow(it) } },
                 onStop = { friends.live.stop(friend.id) },
             )
           }
@@ -339,12 +350,29 @@ private fun AskedRow(friend: Friend, onOpen: () -> Unit, onCancel: () -> Unit) =
       TextButton(onCancel) { Text(stringResource(R.string.cancel), style = Kit.label) }
     }
 
-/** Turning the switch on opens the friend, because the user must say for how long. */
+/**
+ * Turning the switch on opens the friend, because the user must say for how long.
+ *
+ * @param onShow shows the friend on the map, or null if they are not on it
+ */
 @Composable
-private fun FriendRow(friend: Friend, share: Share?, theirs: String, onOpen: () -> Unit, onStop: () -> Unit) =
+private fun FriendRow(
+    friend: Friend,
+    share: Share?,
+    theirs: String,
+    onOpen: () -> Unit,
+    onShow: (() -> Unit)?,
+    onStop: () -> Unit,
+) =
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Row(
-          Modifier.weight(1f).clickable(onClick = onOpen).heightIn(min = 72.dp).padding(16.dp, 8.dp, 8.dp, 8.dp),
+          Modifier.weight(1f)
+              .clickable(
+                  onClickLabel = onShow?.let { stringResource(R.string.show_on_map) },
+                  onClick = onShow ?: onOpen,
+              )
+              .heightIn(min = 72.dp)
+              .padding(16.dp, 8.dp, 0.dp, 8.dp),
           Arrangement.spacedBy(12.dp),
           Alignment.CenterVertically,
       ) {
@@ -369,12 +397,20 @@ private fun FriendRow(friend: Friend, share: Share?, theirs: String, onOpen: () 
           }
         }
       }
+      IconButton(onOpen, Modifier.size(48.dp)) {
+        Icon(
+            painterResource(R.drawable.ic_info),
+            stringResource(R.string.open_friend, friend.name),
+            Modifier.size(20.dp),
+            Kit.inkMuted,
+        )
+      }
       val isLive = share?.isLive == true
       val label = stringResource(if (isLive) R.string.stop_sharing_with else R.string.share_with_friend, friend.name)
       Box(
           Modifier.toggleable(isLive, role = Role.Switch) { if (isLive) onStop() else onOpen() }
               .semantics { contentDescription = label }
-              .padding(8.dp, 12.dp, 16.dp, 12.dp),
+              .padding(4.dp, 12.dp, 16.dp, 12.dp),
       ) {
         LakeSwitch(isLive)
       }

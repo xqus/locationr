@@ -25,7 +25,7 @@ data class FriendPin(
 internal const val OLD_MILLIS = 30 * 60_000L
 
 /** How much of an old one is seen on the map, where nothing else tells that it is old. */
-internal const val OLD_OPACITY = 0.38
+internal const val OLD_OPACITY = 0.6
 
 /** White letters can be read on all of these, and none is the color of a route. */
 private val friendColors =
@@ -66,13 +66,14 @@ internal class FriendPins(context: Context) {
     val middle = size / 2f
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
+    // Each part is a ring of its own, because the map is to be seen through them, and not the one below.
+    val outer = middle - EDGE_DP * density
+    val inner = outer - RING_DP * density
+    paint.color = friendColor(name).copy(alpha = SEE_THROUGH).toArgb()
+    canvas.drawCircle(middle, middle, inner, paint)
+    ring(canvas, middle, inner, outer, Kit.surfaceRaised.copy(alpha = SEE_THROUGH))
     // The pale ring alone would be lost on the light map.
-    paint.color = Kit.ink.toArgb()
-    canvas.drawCircle(middle, middle, middle, paint)
-    paint.color = Kit.surfaceRaised.toArgb()
-    canvas.drawCircle(middle, middle, middle - EDGE_DP * density, paint)
-    paint.color = friendColor(name).toArgb()
-    canvas.drawCircle(middle, middle, middle - (EDGE_DP + RING_DP) * density, paint)
+    ring(canvas, middle, outer, middle, Kit.ink)
     paint.color = Color.White.toArgb()
     paint.textSize = LETTER_DP * density
     canvas.drawText(initial(name), middle, middle - (paint.ascent() + paint.descent()) / 2, paint)
@@ -80,11 +81,22 @@ internal class FriendPins(context: Context) {
     return bitmap
   }
 
+  private fun ring(canvas: Canvas, middle: Float, from: Float, to: Float, color: Color) {
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = to - from
+    paint.color = color.toArgb()
+    canvas.drawCircle(middle, middle, (from + to) / 2, paint)
+    paint.style = Paint.Style.FILL
+  }
+
   companion object {
     private const val SIZE_DP = 38.5f
     private const val EDGE_DP = 1.25f
     private const val RING_DP = 2.5f
     private const val LETTER_DP = 17f
+
+    /** The map shows through, but the white letter can still be read. */
+    private const val SEE_THROUGH = 0.55f
 
     /** The picture is the same for all friends with this letter and color. */
     fun picture(name: String) = "friend-${initial(name)}-${friendColor(name).toArgb()}"

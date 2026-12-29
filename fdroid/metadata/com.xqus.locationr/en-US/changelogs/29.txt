@@ -1,0 +1,2 @@
+• The friend markers are semi-transparent, so the map shows through
+• Press a friend in the friends list to see them on the map. The info button beside them opens their page

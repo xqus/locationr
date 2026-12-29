@@ -422,7 +422,7 @@
     <string name="remove_name">Remove %s</string>
     <string name="must_update">Ask them to update for the new encryption</string>
     <string name="must_update_body">You share with the older encryption until %s has updated and opened Locationr. After that, both phones change to the new one by themselves.</string>
-    <string name="not_verified">Not verified. Tap to compare fingerprints</string>
+    <string name="not_verified">Not verified</string>
     <string name="verified_note">Positions are encrypted from your phone to your friend\'s, and the relay can\'t read them. Verified means you have compared fingerprints with that friend on this phone. Sharing works with every friend, verified or not.</string>
     <string name="keys_lost">This phone has lost the keys for sharing with %s. Remove the friend and add them again.</string>
     <string name="fingerprint">Fingerprint</string>
@@ -544,7 +544,7 @@
     <string name="age_now">just now</string>
     <string name="age_minutes">%d min ago</string>
     <string name="age_hours">%d h ago</string>
-    <string name="friends_note">Turning a friend on asks for how long. Turning one off leaves the others as they are.</string>
+    <string name="friends_note">Press a friend to see them on the map, and the info button to open their page. Turning a friend on asks for how long. Turning one off leaves the others as they are.</string>
     <string name="sharing_with_none">You are not sharing with anyone</string>
     <string name="sharing_not_live">You are not sharing live</string>
     <plurals name="sharing_with">
